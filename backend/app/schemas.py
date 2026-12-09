@@ -122,3 +122,19 @@ class GoalContribute(BaseModel):
 class StreakOut(BaseModel):
     days: int
     last_date: date | None
+
+class ReminderSettingsOut(BaseModel):
+    enabled: bool
+    hour: int
+
+    model_config = {"from_attributes": True}
+
+
+class ReminderSettingsUpsert(BaseModel):
+    enabled: bool
+    hour: int = Field(ge=0, le=23)
+
+
+class ReminderDueOut(BaseModel):
+    due: bool
+    reason: str | None = None

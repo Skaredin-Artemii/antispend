@@ -43,13 +43,7 @@ type Tx = {
   source: string;
   created_at: string;
 };
-type Budget = {
-  id: string;
-  period: string;
-  amount: number;
-  currency: string;
-  updated_at: string;
-};
+type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
 type Insight = {
   id: string;
   type: string;
@@ -59,6 +53,7 @@ type Insight = {
   meta: Record<string, unknown>;
 };
 type Streak = { days: number; last_date: string | null };
+type ReminderDue = { due: boolean; reason: string | null };
 
 export default function Home() {
   const router = useRouter();
@@ -68,6 +63,7 @@ export default function Home() {
   const [cats, setCats] = useState<Category[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [streak, setStreak] = useState<Streak | null>(null);
+  const [reminderDue, setReminderDue] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -102,6 +98,12 @@ export default function Home() {
         setBudget(budgetData);
         setInsights(insightData);
         setStreak(streakData);
+
+        // напоминания — отдельно, чтобы не ломать главную
+        try {
+          const due = await apiFetch<ReminderDue>("/me/reminders/due");
+          setReminderDue(due.due);
+        } catch {}
       } catch (err) {
         if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
       } finally {
@@ -149,14 +151,16 @@ export default function Home() {
       setCategoryId("");
       setSheetOpen(false);
 
-      // перезапросим инсайты и streak, чтобы они отражали новую трату
+      // перезапросим инсайты, streak и due
       try {
-        const [freshInsights, freshStreak] = await Promise.all([
+        const [freshInsights, freshStreak, freshDue] = await Promise.all([
           apiFetch<Insight[]>("/me/insights"),
           apiFetch<Streak>("/me/insights/streak"),
+          apiFetch<ReminderDue>("/me/reminders/due"),
         ]);
         setInsights(freshInsights);
         setStreak(freshStreak);
+        setReminderDue(freshDue.due);
       } catch {}
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
@@ -193,6 +197,16 @@ export default function Home() {
         <div className="mb-3">
           <StreakBadge days={streak.days} />
         </div>
+      )}
+
+      {reminderDue && (
+        <Card className="p-4 mb-4 border-accent/60">
+          <p className="font-medium">Ты ещё не записал траты сегодня</p>
+          <p className="text-sm text-muted mt-1">Пара секунд — и картина дня полная.</p>
+          <Button className="mt-3" onClick={() => setSheetOpen(true)}>
+            Добавить трату
+          </Button>
+        </Card>
       )}
 
       <Card className="p-5 mb-4">

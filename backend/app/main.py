@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, budget, categories, export, goals, insights, me, transactions
+from app.routers import auth, budget, categories, export, goals, insights, me, reminders, transactions
 
 app = FastAPI(title="AntiSpend API", version="0.1.0")
 
@@ -22,6 +22,7 @@ app.include_router(categories.router, prefix="/api/v1")
 app.include_router(transactions.router, prefix="/api/v1")
 app.include_router(insights.router, prefix="/api/v1")
 app.include_router(export.router, prefix="/api/v1")
+app.include_router(reminders.router, prefix="/api/v1")
 
 
 @app.get("/health")
