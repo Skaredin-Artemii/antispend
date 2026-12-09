@@ -20,6 +20,7 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         email=user.email,
         display_name=user.display_name,
         features=sorted(feats),
+        onboarding_completed_at=user.onboarding_completed_at,
     )
 
 

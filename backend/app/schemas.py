@@ -27,6 +27,7 @@ class UserOut(BaseModel):
     email: EmailStr
     display_name: str | None
     features: list[str]
+    onboarding_completed_at: datetime | None = None
 
 
 class CategoryOut(BaseModel):

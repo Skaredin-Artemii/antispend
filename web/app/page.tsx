@@ -14,7 +14,13 @@ import {
   ThemeToggle,
 } from "@/components";
 
-type Me = { id: string; email: string; display_name: string | null; features: string[] };
+type Me = {
+  id: string;
+  email: string;
+  display_name: string | null;
+  features: string[];
+  onboarding_completed_at: string | null;
+};
 type Category = { id: string; slug: string; name: string; icon: string; color: string; is_default: boolean };
 type Tx = {
   id: string;
@@ -27,12 +33,12 @@ type Tx = {
   source: string;
   created_at: string;
 };
-
-const MONTHLY_BUDGET = 20000;
+type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
 
 export default function Home() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
+  const [budget, setBudget] = useState<Budget | null>(null);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,14 +56,21 @@ export default function Home() {
     }
     (async () => {
       try {
-        const [meData, txData, catData] = await Promise.all([
-          apiFetch<Me>("/me"),
+        const meData = await apiFetch<Me>("/me");
+        if (!meData.onboarding_completed_at) {
+          router.replace("/onboarding");
+          return;
+        }
+        setMe(meData);
+
+        const [txData, catData, budgetData] = await Promise.all([
           apiFetch<Tx[]>("/transactions"),
           apiFetch<Category[]>("/categories"),
+          apiFetch<Budget | null>("/me/budget"),
         ]);
-        setMe(meData);
         setTxs(txData);
         setCats(catData);
+        setBudget(budgetData);
       } catch (err) {
         if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
       } finally {
@@ -114,6 +127,10 @@ export default function Home() {
 
   if (loading) return <main className="p-6 text-muted">Загрузка...</main>;
 
+  const budgetAmount = budget?.amount ?? 0;
+  const ratio = budgetAmount > 0 ? monthTotal / budgetAmount : 0;
+  const tone = ratio > 0.9 ? "danger" : ratio > 0.7 ? "accent" : "primary";
+
   return (
     <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-24">
       <header className="flex items-center justify-between mb-6">
@@ -135,20 +152,20 @@ export default function Home() {
           {monthTotal.toLocaleString("ru-RU")} ₽
         </p>
         <p className="text-muted text-sm mt-1">
-          сегодня: {todayTotal.toLocaleString("ru-RU")} ₽ · лимит: {MONTHLY_BUDGET.toLocaleString("ru-RU")} ₽
+          сегодня: {todayTotal.toLocaleString("ru-RU")} ₽
+          {budgetAmount > 0 && (
+            <> · из {budgetAmount.toLocaleString("ru-RU")} ₽</>
+          )}
         </p>
-        <div className="mt-3">
-          <ProgressBar
-            value={monthTotal / MONTHLY_BUDGET}
-            tone={monthTotal / MONTHLY_BUDGET > 0.9 ? "danger" : monthTotal / MONTHLY_BUDGET > 0.7 ? "accent" : "primary"}
-          />
-        </div>
-        {me && (
-          <p className="text-xs text-muted mt-3">
-            {me.features.includes("goals.unlimited")
-              ? "✓ Premium активен (бесплатно)"
-              : "Базовый тариф"}
-          </p>
+        {budgetAmount > 0 ? (
+          <div className="mt-3">
+            <ProgressBar value={ratio} tone={tone} />
+            <p className="text-xs text-muted mt-2">
+              осталось {(budgetAmount - monthTotal).toLocaleString("ru-RU")} ₽
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted mt-3">Бюджет не задан</p>
         )}
       </Card>
 
