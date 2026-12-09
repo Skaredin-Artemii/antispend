@@ -107,3 +107,11 @@ class GoalCreate(BaseModel):
 class OnboardingCompleteOut(BaseModel):
     ok: bool
     completed_at: datetime
+
+class InsightOut(BaseModel):
+    id: str
+    type: str
+    title: str
+    description: str
+    severity: str  # info | success | warning | danger
+    meta: dict = {}

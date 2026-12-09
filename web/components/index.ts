@@ -7,3 +7,4 @@ export { CategoryChip } from "./CategoryChip";
 export { BottomSheet } from "./BottomSheet";
 export { ThemeToggle } from "./ThemeToggle";
 export { Stepper } from "./Stepper";
+export { InsightCard } from "./InsightCard";

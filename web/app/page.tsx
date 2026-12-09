@@ -10,6 +10,7 @@ import {
   CategoryChip,
   EmptyState,
   Input,
+  InsightCard,
   ProgressBar,
   ThemeToggle,
 } from "@/components";
@@ -21,7 +22,14 @@ type Me = {
   features: string[];
   onboarding_completed_at: string | null;
 };
-type Category = { id: string; slug: string; name: string; icon: string; color: string; is_default: boolean };
+type Category = {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string;
+  color: string;
+  is_default: boolean;
+};
 type Tx = {
   id: string;
   amount: number;
@@ -34,6 +42,14 @@ type Tx = {
   created_at: string;
 };
 type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
+type Insight = {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+  severity: "info" | "success" | "warning" | "danger";
+  meta: Record<string, unknown>;
+};
 
 export default function Home() {
   const router = useRouter();
@@ -41,6 +57,7 @@ export default function Home() {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
+  const [insights, setInsights] = useState<Insight[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -63,14 +80,16 @@ export default function Home() {
         }
         setMe(meData);
 
-        const [txData, catData, budgetData] = await Promise.all([
+        const [txData, catData, budgetData, insightData] = await Promise.all([
           apiFetch<Tx[]>("/transactions"),
           apiFetch<Category[]>("/categories"),
           apiFetch<Budget | null>("/me/budget"),
+          apiFetch<Insight[]>("/me/insights"),
         ]);
         setTxs(txData);
         setCats(catData);
         setBudget(budgetData);
+        setInsights(insightData);
       } catch (err) {
         if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
       } finally {
@@ -86,12 +105,16 @@ export default function Home() {
       .reduce((s, t) => s + Number(t.amount), 0);
   }, [txs]);
 
-  const todayTotal = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return txs
-      .filter((t) => t.spent_on === today)
-      .reduce((s, t) => s + Number(t.amount), 0);
-  }, [txs]);
+  const budgetAmount = budget?.amount ?? 0;
+  const remaining = budgetAmount - monthTotal;
+  const ratio = budgetAmount > 0 ? monthTotal / budgetAmount : 0;
+  const tone = ratio > 0.9 ? "danger" : ratio > 0.7 ? "accent" : "primary";
+
+  const todayLabel = new Date().toLocaleDateString("ru-RU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   async function addTx(e: React.FormEvent) {
     e.preventDefault();
@@ -113,6 +136,12 @@ export default function Home() {
       setMerchant("");
       setCategoryId("");
       setSheetOpen(false);
+
+      // перезапросим инсайты, чтобы они отражали новую трату
+      try {
+        const fresh = await apiFetch<Insight[]>("/me/insights");
+        setInsights(fresh);
+      } catch {}
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -127,16 +156,14 @@ export default function Home() {
 
   if (loading) return <main className="p-6 text-muted">Загрузка...</main>;
 
-  const budgetAmount = budget?.amount ?? 0;
-  const ratio = budgetAmount > 0 ? monthTotal / budgetAmount : 0;
-  const tone = ratio > 0.9 ? "danger" : ratio > 0.7 ? "accent" : "primary";
+  const recent = txs.slice(0, 5);
 
   return (
     <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-24">
       <header className="flex items-center justify-between mb-6">
         <div>
-          <p className="text-muted text-sm">{me?.email}</p>
-          <h1 className="text-2xl font-semibold">Мои траты</h1>
+          <p className="text-muted text-sm capitalize">{todayLabel}</p>
+          <h1 className="text-2xl font-semibold">Сегодня</h1>
         </div>
         <div className="flex gap-2">
           <ThemeToggle />
@@ -147,32 +174,57 @@ export default function Home() {
       </header>
 
       <Card className="p-5 mb-4">
-        <p className="text-muted text-sm">Потрачено в этом месяце</p>
-        <p className="text-3xl font-semibold tabular-nums mt-1">
-          {monthTotal.toLocaleString("ru-RU")} ₽
-        </p>
-        <p className="text-muted text-sm mt-1">
-          сегодня: {todayTotal.toLocaleString("ru-RU")} ₽
-          {budgetAmount > 0 && (
-            <> · из {budgetAmount.toLocaleString("ru-RU")} ₽</>
-          )}
-        </p>
         {budgetAmount > 0 ? (
-          <div className="mt-3">
-            <ProgressBar value={ratio} tone={tone} />
-            <p className="text-xs text-muted mt-2">
-              осталось {(budgetAmount - monthTotal).toLocaleString("ru-RU")} ₽
+          <>
+            <p className="text-muted text-sm">
+              {remaining >= 0 ? "Осталось на месяц" : "Перерасход"}
             </p>
-          </div>
+            <p
+              className={`text-3xl font-semibold tabular-nums mt-1 ${
+                remaining < 0 ? "text-danger" : ""
+              }`}
+            >
+              {Math.abs(remaining).toLocaleString("ru-RU")} ₽
+            </p>
+            <p className="text-muted text-sm mt-1">
+              из {budgetAmount.toLocaleString("ru-RU")} · потрачено{" "}
+              {monthTotal.toLocaleString("ru-RU")} ₽
+            </p>
+            <div className="mt-3">
+              <ProgressBar value={ratio} tone={tone} />
+            </div>
+          </>
         ) : (
-          <p className="text-xs text-muted mt-3">Бюджет не задан</p>
+          <>
+            <p className="text-muted text-sm">Потрачено в этом месяце</p>
+            <p className="text-3xl font-semibold tabular-nums mt-1">
+              {monthTotal.toLocaleString("ru-RU")} ₽
+            </p>
+            <p className="text-muted text-sm mt-1">Бюджет не задан</p>
+          </>
         )}
       </Card>
+
+      {insights.length > 0 && (
+        <section className="mb-4">
+          <h2 className="font-medium mb-2">Инсайты</h2>
+          <div className="space-y-2">
+            {insights.slice(0, 3).map((i) => (
+              <InsightCard key={i.id} insight={i} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {error && <p className="text-danger text-sm mb-3">{error}</p>}
 
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-medium">История ({txs.length})</h2>
+        <h2 className="font-medium">
+          Последние траты{" "}
+          {txs.length > recent.length && (
+            <span className="text-muted text-sm">(всего {txs.length})</span>
+          )}
+        </h2>
       </div>
 
       {txs.length === 0 ? (
@@ -185,7 +237,7 @@ export default function Home() {
         </Card>
       ) : (
         <ul className="space-y-2">
-          {txs.map((t) => {
+          {recent.map((t) => {
             const cat = cats.find((c) => c.id === t.category_id);
             return (
               <li key={t.id}>
