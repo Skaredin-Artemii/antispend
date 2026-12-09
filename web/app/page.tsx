@@ -13,6 +13,7 @@ import {
   Input,
   InsightCard,
   ProgressBar,
+  StreakBadge,
   ThemeToggle,
 } from "@/components";
 
@@ -42,7 +43,13 @@ type Tx = {
   source: string;
   created_at: string;
 };
-type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
+type Budget = {
+  id: string;
+  period: string;
+  amount: number;
+  currency: string;
+  updated_at: string;
+};
 type Insight = {
   id: string;
   type: string;
@@ -51,6 +58,7 @@ type Insight = {
   severity: "info" | "success" | "warning" | "danger";
   meta: Record<string, unknown>;
 };
+type Streak = { days: number; last_date: string | null };
 
 export default function Home() {
   const router = useRouter();
@@ -59,6 +67,7 @@ export default function Home() {
   const [txs, setTxs] = useState<Tx[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
+  const [streak, setStreak] = useState<Streak | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -81,16 +90,18 @@ export default function Home() {
         }
         setMe(meData);
 
-        const [txData, catData, budgetData, insightData] = await Promise.all([
+        const [txData, catData, budgetData, insightData, streakData] = await Promise.all([
           apiFetch<Tx[]>("/transactions"),
           apiFetch<Category[]>("/categories"),
           apiFetch<Budget | null>("/me/budget"),
           apiFetch<Insight[]>("/me/insights"),
+          apiFetch<Streak>("/me/insights/streak"),
         ]);
         setTxs(txData);
         setCats(catData);
         setBudget(budgetData);
         setInsights(insightData);
+        setStreak(streakData);
       } catch (err) {
         if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
       } finally {
@@ -138,10 +149,14 @@ export default function Home() {
       setCategoryId("");
       setSheetOpen(false);
 
-      // перезапросим инсайты, чтобы они отражали новую трату
+      // перезапросим инсайты и streak, чтобы они отражали новую трату
       try {
-        const fresh = await apiFetch<Insight[]>("/me/insights");
-        setInsights(fresh);
+        const [freshInsights, freshStreak] = await Promise.all([
+          apiFetch<Insight[]>("/me/insights"),
+          apiFetch<Streak>("/me/insights/streak"),
+        ]);
+        setInsights(freshInsights);
+        setStreak(freshStreak);
       } catch {}
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
@@ -173,6 +188,12 @@ export default function Home() {
           </Button>
         </div>
       </header>
+
+      {streak && streak.days >= 2 && (
+        <div className="mb-3">
+          <StreakBadge days={streak.days} />
+        </div>
+      )}
 
       <Card className="p-5 mb-4">
         {budgetAmount > 0 ? (

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Budget, Category, Transaction, User
-from app.schemas import InsightOut
+from app.schemas import InsightOut, StreakOut
 
 router = APIRouter(prefix="/me/insights", tags=["insights"])
 
@@ -154,3 +154,37 @@ async def get_insights(
                 )
 
     return insights
+
+@router.get("/streak", response_model=StreakOut)
+async def get_streak(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    rows = (
+        await db.execute(
+            select(Transaction.spent_on)
+            .where(Transaction.user_id == user.id)
+            .distinct()
+            .order_by(Transaction.spent_on.desc())
+        )
+    ).scalars().all()
+
+    if not rows:
+        return StreakOut(days=0, last_date=None)
+
+    today = date.today()
+    last = rows[0]
+
+    # Если последняя трата была не сегодня и не вчера — streak = 0
+    if (today - last).days > 1:
+        return StreakOut(days=0, last_date=last)
+
+    streak = 1
+    expected = last - timedelta(days=1)
+    for d in rows[1:]:
+        if d == expected:
+            streak += 1
+            expected -= timedelta(days=1)
+        else:
+            break
+
+    return StreakOut(days=streak, last_date=last)

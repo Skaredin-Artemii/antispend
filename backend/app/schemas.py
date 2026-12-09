@@ -118,3 +118,7 @@ class InsightOut(BaseModel):
 
 class GoalContribute(BaseModel):
     amount: float = Field(gt=0)
+
+class StreakOut(BaseModel):
+    days: int
+    last_date: date | None
