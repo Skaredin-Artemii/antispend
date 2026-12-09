@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, categories, me, transactions
+from app.routers import auth, budget, categories, goals, me, transactions
 
 app = FastAPI(title="AntiSpend API", version="0.1.0")
 
@@ -16,6 +16,8 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
+app.include_router(budget.router, prefix="/api/v1")
+app.include_router(goals.router, prefix="/api/v1")
 app.include_router(categories.router, prefix="/api/v1")
 app.include_router(transactions.router, prefix="/api/v1")
 

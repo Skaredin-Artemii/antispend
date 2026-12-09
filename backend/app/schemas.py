@@ -67,3 +67,42 @@ class TransactionOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+class BudgetOut(BaseModel):
+    id: uuid.UUID
+    period: str
+    amount: float
+    currency: str
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class BudgetUpsert(BaseModel):
+    amount: float = Field(gt=0)
+    currency: str = "RUB"
+    period: str = "month"
+
+
+class GoalOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    target_amount: float
+    current_amount: float
+    currency: str
+    deadline: date | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class GoalCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    target_amount: float = Field(gt=0)
+    currency: str = "RUB"
+    deadline: date | None = None
+
+
+class OnboardingCompleteOut(BaseModel):
+    ok: bool
+    completed_at: datetime
