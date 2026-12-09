@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
+import {
+  BottomSheet,
+  Button,
+  Card,
+  CategoryChip,
+  EmptyState,
+  Input,
+  ProgressBar,
+  ThemeToggle,
+} from "@/components";
 
 type Me = { id: string; email: string; display_name: string | null; features: string[] };
-type Category = {
-  id: string;
-  slug: string;
-  name: string;
-  icon: string;
-  color: string;
-  is_default: boolean;
-};
+type Category = { id: string; slug: string; name: string; icon: string; color: string; is_default: boolean };
 type Tx = {
   id: string;
   amount: number;
@@ -25,6 +28,8 @@ type Tx = {
   created_at: string;
 };
 
+const MONTHLY_BUDGET = 20000;
+
 export default function Home() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
@@ -32,11 +37,11 @@ export default function Home() {
   const [cats, setCats] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
   const [categoryId, setCategoryId] = useState<string>("");
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
@@ -54,14 +59,26 @@ export default function Home() {
         setTxs(txData);
         setCats(catData);
       } catch (err) {
-        if (err instanceof Error && err.message !== "unauthorized") {
-          setError(err.message);
-        }
+        if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
       } finally {
         setLoading(false);
       }
     })();
   }, [router]);
+
+  const monthTotal = useMemo(() => {
+    const month = new Date().toISOString().slice(0, 7);
+    return txs
+      .filter((t) => t.spent_on.startsWith(month))
+      .reduce((s, t) => s + Number(t.amount), 0);
+  }, [txs]);
+
+  const todayTotal = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return txs
+      .filter((t) => t.spent_on === today)
+      .reduce((s, t) => s + Number(t.amount), 0);
+  }, [txs]);
 
   async function addTx(e: React.FormEvent) {
     e.preventDefault();
@@ -82,6 +99,7 @@ export default function Home() {
       setAmount("");
       setMerchant("");
       setCategoryId("");
+      setSheetOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -97,32 +115,99 @@ export default function Home() {
   if (loading) return <main className="p-6 text-muted">Загрузка...</main>;
 
   return (
-    <main className="min-h-dvh max-w-2xl mx-auto p-4">
+    <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-24">
       <header className="flex items-center justify-between mb-6">
         <div>
           <p className="text-muted text-sm">{me?.email}</p>
           <h1 className="text-2xl font-semibold">Мои траты</h1>
         </div>
-        <button onClick={logout} className="text-sm text-muted underline">
-          Выйти
-        </button>
+        <div className="flex gap-2">
+          <ThemeToggle />
+          <Button variant="ghost" onClick={logout}>
+            Выйти
+          </Button>
+        </div>
       </header>
 
-      {me && (
-        <section className="bg-surface rounded-2xl shadow-card p-4 mb-4">
-          <p className="text-sm text-muted">Активных фич: {me.features.length}</p>
-          <p className="text-xs text-muted mt-1">
+      <Card className="p-5 mb-4">
+        <p className="text-muted text-sm">Потрачено в этом месяце</p>
+        <p className="text-3xl font-semibold tabular-nums mt-1">
+          {monthTotal.toLocaleString("ru-RU")} ₽
+        </p>
+        <p className="text-muted text-sm mt-1">
+          сегодня: {todayTotal.toLocaleString("ru-RU")} ₽ · лимит: {MONTHLY_BUDGET.toLocaleString("ru-RU")} ₽
+        </p>
+        <div className="mt-3">
+          <ProgressBar
+            value={monthTotal / MONTHLY_BUDGET}
+            tone={monthTotal / MONTHLY_BUDGET > 0.9 ? "danger" : monthTotal / MONTHLY_BUDGET > 0.7 ? "accent" : "primary"}
+          />
+        </div>
+        {me && (
+          <p className="text-xs text-muted mt-3">
             {me.features.includes("goals.unlimited")
               ? "✓ Premium активен (бесплатно)"
               : "Базовый тариф"}
           </p>
-        </section>
+        )}
+      </Card>
+
+      {error && <p className="text-danger text-sm mb-3">{error}</p>}
+
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-medium">История ({txs.length})</h2>
+      </div>
+
+      {txs.length === 0 ? (
+        <Card>
+          <EmptyState
+            title="Пока нет трат"
+            description="Добавьте первую — это займёт пару секунд."
+            action={<Button onClick={() => setSheetOpen(true)}>Добавить трату</Button>}
+          />
+        </Card>
+      ) : (
+        <ul className="space-y-2">
+          {txs.map((t) => {
+            const cat = cats.find((c) => c.id === t.category_id);
+            return (
+              <li key={t.id}>
+                <Card className="p-4 flex justify-between items-center">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="w-8 h-8 rounded-full"
+                      style={{ backgroundColor: cat?.color ?? "#6B6862", opacity: 0.25 }}
+                    />
+                    <div>
+                      <p className="font-medium">{t.merchant || cat?.name || "Без названия"}</p>
+                      <p className="text-xs text-muted">
+                        {cat?.name ? `${cat.name} · ` : ""}
+                        {t.spent_on}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="font-semibold tabular-nums">
+                    −{Number(t.amount).toLocaleString("ru-RU")} {t.currency}
+                  </p>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      <section className="bg-surface rounded-2xl shadow-card p-4 mb-4">
-        <h2 className="font-medium mb-3">Добавить трату</h2>
-        <form onSubmit={addTx} className="space-y-2">
-          <input
+      <button
+        type="button"
+        onClick={() => setSheetOpen(true)}
+        aria-label="Добавить трату"
+        className="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-primary text-primary-ink text-2xl shadow-card hover:opacity-90 transition"
+      >
+        +
+      </button>
+
+      <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Новая трата">
+        <form onSubmit={addTx} className="space-y-3">
+          <Input
             type="number"
             required
             min="0.01"
@@ -130,62 +215,30 @@ export default function Home() {
             placeholder="Сумма"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border border-line bg-bg outline-none focus:border-primary"
+            autoFocus
           />
-          <input
+          <Input
             type="text"
             placeholder="Мерчант (необязательно)"
             value={merchant}
             onChange={(e) => setMerchant(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border border-line bg-bg outline-none focus:border-primary"
           />
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border border-line bg-bg outline-none focus:border-primary"
-          >
-            <option value="">Без категории</option>
+          <div className="flex flex-wrap gap-2">
             {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
+              <CategoryChip
+                key={c.id}
+                name={c.name}
+                color={c.color}
+                selected={categoryId === c.id}
+                onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
+              />
             ))}
-          </select>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full px-4 py-3 rounded-xl bg-primary text-white font-medium disabled:opacity-50"
-          >
+          </div>
+          <Button type="submit" size="lg" fullWidth disabled={submitting}>
             {submitting ? "Сохраняем..." : "Сохранить"}
-          </button>
+          </Button>
         </form>
-      </section>
-
-      {error && <p className="text-danger text-sm mb-3">{error}</p>}
-
-      <section>
-        <h2 className="font-medium mb-3">История ({txs.length})</h2>
-        {txs.length === 0 ? (
-          <p className="text-muted text-sm">Пока нет трат.</p>
-        ) : (
-          <ul className="space-y-2">
-            {txs.map((t) => (
-              <li
-                key={t.id}
-                className="bg-surface rounded-xl shadow-card p-4 flex justify-between"
-              >
-                <div>
-                  <p className="font-medium">{t.merchant || "Без названия"}</p>
-                  <p className="text-xs text-muted">{t.spent_on}</p>
-                </div>
-                <p className="font-semibold tabular-nums">
-                  {t.amount.toLocaleString("ru-RU")} {t.currency}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </BottomSheet>
     </main>
   );
 }

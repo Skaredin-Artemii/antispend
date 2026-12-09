@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button, Card, Input, ThemeToggle } from "@/components";
 import { setToken } from "@/lib/api";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -55,29 +56,25 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-dvh flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-surface rounded-2xl shadow-card p-6">
-        <h1 className="text-2xl font-semibold mb-2">Вход в AntiSpend</h1>
-        <p className="text-muted text-sm mb-6">
-          Введите email — пришлём ссылку для входа.
-        </p>
+    <main className="min-h-dvh flex items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+      <Card className="w-full max-w-sm p-6">
+        <h1 className="text-2xl font-semibold mb-1">Вход в AntiSpend</h1>
+        <p className="text-muted text-sm mb-6">Введите email — пришлём ссылку для входа.</p>
 
         <form onSubmit={requestLink} className="space-y-3">
-          <input
+          <Input
             type="email"
             required
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl border border-line bg-bg text-ink outline-none focus:border-primary"
           />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full px-4 py-3 rounded-xl bg-primary text-white font-medium disabled:opacity-50"
-          >
+          <Button type="submit" size="lg" fullWidth disabled={loading}>
             {loading ? "Отправляем..." : "Получить ссылку"}
-          </button>
+          </Button>
         </form>
 
         {error && <p className="text-danger text-sm mt-3">{error}</p>}
@@ -85,16 +82,12 @@ export default function LoginPage() {
         {devToken && (
           <div className="mt-5 p-3 rounded-xl bg-bg border border-line">
             <p className="text-xs text-muted mb-2">dev-режим: токен получен</p>
-            <button
-              onClick={consume}
-              disabled={loading}
-              className="w-full px-4 py-2 rounded-lg bg-accent text-ink font-medium disabled:opacity-50"
-            >
+            <Button variant="accent" fullWidth onClick={consume} disabled={loading}>
               Войти по dev-токену
-            </button>
+            </Button>
           </div>
         )}
-      </div>
+      </Card>
     </main>
   );
 }
