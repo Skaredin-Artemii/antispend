@@ -115,3 +115,6 @@ class InsightOut(BaseModel):
     description: str
     severity: str  # info | success | warning | danger
     meta: dict = {}
+
+class GoalContribute(BaseModel):
+    amount: float = Field(gt=0)

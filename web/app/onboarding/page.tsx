@@ -83,7 +83,7 @@ export default function OnboardingPage() {
               type="number"
               inputMode="numeric"
               min="1"
-              step="100"
+              step="1"
               placeholder="Например, 20000"
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
@@ -119,7 +119,7 @@ export default function OnboardingPage() {
               type="number"
               inputMode="numeric"
               min="1"
-              step="100"
+              step="1"
               placeholder="Сумма цели, ₽"
               value={goalAmount}
               onChange={(e) => setGoalAmount(e.target.value)}

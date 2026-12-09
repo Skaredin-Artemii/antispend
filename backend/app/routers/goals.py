@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Goal, User
-from app.schemas import GoalCreate, GoalOut
+from app.schemas import GoalContribute, GoalCreate, GoalOut
 
 router = APIRouter(prefix="/me/goals", tags=["goals"])
 
@@ -48,3 +48,19 @@ async def delete_goal(
         raise HTTPException(404, "goal not found")
     await db.delete(goal)
     await db.commit()
+
+
+@router.post("/{goal_id}/contribute", response_model=GoalOut)
+async def contribute_to_goal(
+    goal_id: uuid.UUID,
+    payload: GoalContribute,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    goal = await db.get(Goal, goal_id)
+    if goal is None or goal.user_id != user.id:
+        raise HTTPException(404, "goal not found")
+    goal.current_amount = float(goal.current_amount) + payload.amount
+    await db.commit()
+    await db.refresh(goal)
+    return GoalOut.model_validate(goal, from_attributes=True)

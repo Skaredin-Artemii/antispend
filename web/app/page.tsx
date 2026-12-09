@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
 import {
+  BottomNav,
   BottomSheet,
   Button,
   Card,
@@ -159,7 +160,7 @@ export default function Home() {
   const recent = txs.slice(0, 5);
 
   return (
-    <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-24">
+    <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-32">
       <header className="flex items-center justify-between mb-6">
         <div>
           <p className="text-muted text-sm capitalize">{todayLabel}</p>
@@ -269,7 +270,7 @@ export default function Home() {
         type="button"
         onClick={() => setSheetOpen(true)}
         aria-label="Добавить трату"
-        className="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-primary text-primary-ink text-2xl shadow-card hover:opacity-90 transition"
+        className="fixed bottom-24 right-6 w-14 h-14 rounded-full bg-primary text-primary-ink text-2xl shadow-card hover:opacity-90 transition"
       >
         +
       </button>
@@ -308,6 +309,8 @@ export default function Home() {
           </Button>
         </form>
       </BottomSheet>
+
+      <BottomNav />
     </main>
   );
 }
