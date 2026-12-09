@@ -1,0 +1,14 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "AntiSpend",
+    short_name: "AntiSpend",
+    description: "Дневник трат для студентов",
+    start_url: "/",
+    display: "standalone",
+    background_color: "#FAFAF7",
+    theme_color: "#2F6B4F",
+    icons: [],
+  };
+}
