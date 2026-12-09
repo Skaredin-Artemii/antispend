@@ -138,3 +138,9 @@ class ReminderSettingsUpsert(BaseModel):
 class ReminderDueOut(BaseModel):
     due: bool
     reason: str | None = None
+
+class TransactionListOut(BaseModel):
+    items: list[TransactionOut]
+    total: int
+    limit: int
+    offset: int

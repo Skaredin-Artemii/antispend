@@ -6,6 +6,7 @@ import { apiFetch, clearToken, getToken } from "@/lib/api";
 import { BottomNav, Button, ThemeToggle, Toggle } from "@/components";
 import { SettingsSection } from "@/components/SettingsSection";
 import { useTheme } from "@/lib/theme";
+import Link from "next/link";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
@@ -226,6 +227,15 @@ export default function SettingsPage() {
           <Button variant="danger" onClick={logout}>
             Выйти
           </Button>
+        </div>
+      
+      <SettingsSection title="История" description="Полный список трат с фильтрами.">
+        <div className="p-4">
+            <Link href="/reports">
+                <Button variant="ghost" fullWidth>
+                    Открыть все траты
+                </Button>
+            </Link>
         </div>
       </SettingsSection>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
 import {
@@ -43,6 +44,7 @@ type Tx = {
   source: string;
   created_at: string;
 };
+type TxList = { items: Tx[]; total: number; limit: number; offset: number };
 type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
 type Insight = {
   id: string;
@@ -60,6 +62,7 @@ export default function Home() {
   const [me, setMe] = useState<Me | null>(null);
   const [budget, setBudget] = useState<Budget | null>(null);
   const [txs, setTxs] = useState<Tx[]>([]);
+  const [txsTotal, setTxsTotal] = useState(0);
   const [cats, setCats] = useState<Category[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [streak, setStreak] = useState<Streak | null>(null);
@@ -86,14 +89,15 @@ export default function Home() {
         }
         setMe(meData);
 
-        const [txData, catData, budgetData, insightData, streakData] = await Promise.all([
-          apiFetch<Tx[]>("/transactions"),
+        const [txResp, catData, budgetData, insightData, streakData] = await Promise.all([
+          apiFetch<TxList>("/transactions?limit=5"),
           apiFetch<Category[]>("/categories"),
           apiFetch<Budget | null>("/me/budget"),
           apiFetch<Insight[]>("/me/insights"),
           apiFetch<Streak>("/me/insights/streak"),
         ]);
-        setTxs(txData);
+        setTxs(txResp.items);
+        setTxsTotal(txResp.total);
         setCats(catData);
         setBudget(budgetData);
         setInsights(insightData);
@@ -145,7 +149,8 @@ export default function Home() {
           category_id: categoryId || null,
         }),
       });
-      setTxs([newTx, ...txs]);
+      setTxs([newTx, ...txs.slice(0, 4)]);
+      setTxsTotal(txsTotal + 1);
       setAmount("");
       setMerchant("");
       setCategoryId("");
@@ -175,8 +180,6 @@ export default function Home() {
   }
 
   if (loading) return <main className="p-6 text-muted">Загрузка...</main>;
-
-  const recent = txs.slice(0, 5);
 
   return (
     <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-32">
@@ -257,8 +260,8 @@ export default function Home() {
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-medium">
           Последние траты{" "}
-          {txs.length > recent.length && (
-            <span className="text-muted text-sm">(всего {txs.length})</span>
+          {txsTotal > txs.length && (
+            <span className="text-muted text-sm">(всего {txsTotal})</span>
           )}
         </h2>
       </div>
@@ -272,33 +275,43 @@ export default function Home() {
           />
         </Card>
       ) : (
-        <ul className="space-y-2">
-          {recent.map((t) => {
-            const cat = cats.find((c) => c.id === t.category_id);
-            return (
-              <li key={t.id}>
-                <Card className="p-4 flex justify-between items-center">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="w-8 h-8 rounded-full"
-                      style={{ backgroundColor: cat?.color ?? "#6B6862", opacity: 0.25 }}
-                    />
-                    <div>
-                      <p className="font-medium">{t.merchant || cat?.name || "Без названия"}</p>
-                      <p className="text-xs text-muted">
-                        {cat?.name ? `${cat.name} · ` : ""}
-                        {t.spent_on}
-                      </p>
+        <>
+          <ul className="space-y-2">
+            {txs.map((t) => {
+              const cat = cats.find((c) => c.id === t.category_id);
+              return (
+                <li key={t.id}>
+                  <Card className="p-4 flex justify-between items-center">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="w-8 h-8 rounded-full"
+                        style={{ backgroundColor: cat?.color ?? "#6B6862", opacity: 0.25 }}
+                      />
+                      <div>
+                        <p className="font-medium">
+                          {t.merchant || cat?.name || "Без названия"}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {cat?.name ? `${cat.name} · ` : ""}
+                          {t.spent_on}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <p className="font-semibold tabular-nums">
-                    −{Number(t.amount).toLocaleString("ru-RU")} {t.currency}
-                  </p>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
+                    <p className="font-semibold tabular-nums">
+                      −{Number(t.amount).toLocaleString("ru-RU")} {t.currency}
+                    </p>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="mt-3 text-center">
+            <Link href="/reports" className="text-sm text-primary underline">
+              Смотреть все траты
+            </Link>
+          </div>
+        </>
       )}
 
       <button
