@@ -156,3 +156,15 @@ class UserStatsOut(BaseModel):
     avg_check: float
     top_category_name: str | None
     top_category_amount: float | None
+
+
+class ImportJobOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    original_filename: str
+    mime: str
+    rows_total: int
+    columns: list[str]
+    rows_preview: list[dict[str, str]]
+    auto_mapping: dict[str, str | None]
+    error: str | None = None
