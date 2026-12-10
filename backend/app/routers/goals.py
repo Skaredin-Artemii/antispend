@@ -48,8 +48,10 @@ async def delete_goal(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    goal = await db.get(Goal, goal_id)
-    if goal is None or goal.user_id != user.id:
+    goal = await db.scalar(select(Goal).where(
+        Goal.id == goal_id, Goal.user_id == user.id,
+    ).with_for_update())
+    if goal is None:
         raise HTTPException(404, "goal not found")
     await db.delete(goal)
     await db.commit()
@@ -62,8 +64,10 @@ async def contribute_to_goal(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    goal = await db.get(Goal, goal_id)
-    if goal is None or goal.user_id != user.id:
+    goal = await db.scalar(select(Goal).where(
+        Goal.id == goal_id, Goal.user_id == user.id,
+    ).with_for_update())
+    if goal is None:
         raise HTTPException(404, "goal not found")
     goal.current_amount = float(goal.current_amount) + payload.amount
     await db.commit()

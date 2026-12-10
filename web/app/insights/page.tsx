@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, getToken } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { BottomNav, Card, EmptyState, InsightCard, ThemeToggle } from "@/components";
 
 type Insight = {
@@ -36,6 +37,7 @@ export default function InsightsPage() {
       router.push("/login");
       return;
     }
+    void track("insights_page_opened");
     setReady(true);
     (async () => {
       try {

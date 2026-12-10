@@ -1,5 +1,3 @@
-from datetime import date, datetime
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +6,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import ReminderSetting, Transaction, User
 from app.schemas import ReminderDueOut, ReminderSettingsOut, ReminderSettingsUpsert
-from app.services.analytics import log_event
+from app.services.reminders import reminder_now
 
 router = APIRouter(prefix="/me/reminders", tags=["reminders"])
 
@@ -55,11 +53,11 @@ async def get_due(
     if setting is None or not setting.enabled:
         return ReminderDueOut(due=False, reason="disabled")
 
-    now = datetime.now()
+    now = reminder_now()
     if now.hour < setting.hour:
         return ReminderDueOut(due=False, reason="too_early")
 
-    today = date.today()
+    today = now.date()
     today_count = (
         await db.execute(
             select(func.count(Transaction.id))

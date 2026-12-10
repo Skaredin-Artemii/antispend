@@ -2,11 +2,11 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: antispend
-      POSTGRES_PASSWORD: antispend
-      POSTGRES_DB: antispend
+      POSTGRES_USER: ${POSTGRES_USER:-antispend}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-antispend}
+      POSTGRES_DB: ${POSTGRES_DB:-antispend}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,27 +18,149 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+
+  db-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: antispend
+      POSTGRES_DB: antispend_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    networks:
+      - test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "antispend", "-d", "antispend_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        PIP_EXTRAS: "[dev]"
     env_file: .env
+    environment:
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-postgresql+asyncpg://antispend@db-test:5432/antispend_test}
+    networks:
+      - default
+      - test
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
     volumes:
       - ./backend:/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  minio:
+    build: ./infra/minio
+    profiles: [pdf]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - pdf-storage:/data
+    command: server /data
+
+  clamav:
+    image: clamav/clamav-debian:1.5
+    profiles: [pdf]
+
+  worker:
+    build: ./backend
+    profiles: [pdf]
+    env_file: .env
+    environment:
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+    command: arq app.worker.WorkerSettings
+    volumes:
+      - pdf-spool:/pdf-spool
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+      pdf-parser:
+        condition: service_started
+
+  pdf-parser:
+    build: ./backend
+    profiles: [pdf]
+    command: python -m app.pdf_sandbox
+    network_mode: none
+    user: "65534:65534"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    pids_limit: 32
+    tmpfs:
+      - /tmp
+    volumes:
+      - pdf-spool:/pdf-spool
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ai]
+    volumes:
+      - ollama-data:/root/.ollama
+
+  cron:
+    image: alpine:3.22
+    environment:
+      REMINDER_CRON_SECRET: ${REMINDER_CRON_SECRET:-}
+    volumes:
+      - ./scripts/cron-reminders.sh:/cron-reminders.sh:ro
+    depends_on:
+      - api
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        apk add --no-cache curl
+        echo '0 * * * * /bin/sh /cron-reminders.sh' > /etc/crontabs/root
+        exec crond -f -l 4
+
+  backup:
+    image: postgres:16-alpine
+    profiles: [backup]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-antispend}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-antispend}
+      PGDATABASE: ${POSTGRES_DB:-antispend}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        echo '0 2 * * * /bin/sh /scripts/backup.sh' > /etc/crontabs/root
+        exec crond -f -l 4
 
   web:
     build:
       context: ./web
       dockerfile: Dockerfile
     env_file: .env
+    environment:
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://api:8000}
     ports:
       - "3000:3000"
     volumes:
@@ -49,3 +171,10 @@ services:
 
 volumes:
   pgdata:
+  ollama-data:
+  pdf-storage:
+  pdf-spool:
+
+networks:
+  test:
+    internal: true

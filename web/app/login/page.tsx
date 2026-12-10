@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, ThemeToggle } from "@/components";
 import { setToken } from "@/lib/api";
@@ -13,6 +13,18 @@ export default function LoginPage() {
   const [devToken, setDevToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [linkToken, setLinkToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get("token");
+    if (token) {
+      setLinkToken(token);
+      url.searchParams.delete("token");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
 
   async function requestLink(e: React.FormEvent) {
     e.preventDefault();
@@ -27,6 +39,7 @@ export default function LoginPage() {
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       setDevToken(data.dev_token ?? null);
+      setSent(!data.dev_token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -34,15 +47,14 @@ export default function LoginPage() {
     }
   }
 
-  async function consume() {
-    if (!devToken) return;
+  async function consume(token: string) {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`${API}/api/v1/auth/magic-link/consume`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: devToken }),
+        body: JSON.stringify({ token }),
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
@@ -79,10 +91,14 @@ export default function LoginPage() {
 
         {error && <p className="text-danger text-sm mt-3">{error}</p>}
 
+        {sent && <p className="text-success text-sm mt-3" role="status">Проверьте почту.</p>}
+        {linkToken && <Button className="mt-4" fullWidth disabled={loading} onClick={() => consume(linkToken)}>
+          Войти по ссылке
+        </Button>}
         {devToken && (
           <div className="mt-5 p-3 rounded-xl bg-bg border border-line">
             <p className="text-xs text-muted mb-2">dev-режим: токен получен</p>
-            <Button variant="accent" fullWidth onClick={consume} disabled={loading}>
+            <Button variant="accent" fullWidth onClick={() => consume(devToken)} disabled={loading}>
               Войти по dev-токену
             </Button>
           </div>

@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { BottomNav, Button, Card, ThemeToggle } from "@/components";
-
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 type Category = {
   id: string;
@@ -27,6 +26,8 @@ type ImportJobOut = {
   auto_mapping: {
     date: string | null;
     amount: string | null;
+    debit: string | null;
+    credit: string | null;
     merchant: string | null;
     note: string | null;
   };
@@ -46,6 +47,7 @@ export default function ImportPage() {
 
   const [ready, setReady] = useState(false);
   const [cats, setCats] = useState<Category[]>([]);
+  const [format, setFormat] = useState<"table" | "pdf">("table");
   const [uploading, setUploading] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,8 @@ export default function ImportPage() {
 
   const [dateCol, setDateCol] = useState("");
   const [amountCol, setAmountCol] = useState("");
+  const [debitCol, setDebitCol] = useState("");
+  const [creditCol, setCreditCol] = useState("");
   const [merchantCol, setMerchantCol] = useState("");
   const [noteCol, setNoteCol] = useState("");
   const [defaultCategoryId, setDefaultCategoryId] = useState("");
@@ -69,30 +73,55 @@ export default function ImportPage() {
       .catch(() => {});
   }, [router]);
 
+  function selectColumns(data: ImportJobOut) {
+    setDateCol(data.auto_mapping.date ?? data.columns[0] ?? "");
+    setAmountCol(data.auto_mapping.amount ?? (data.auto_mapping.debit ? "" : data.columns[1] ?? ""));
+    setDebitCol(data.auto_mapping.debit ?? "");
+    setCreditCol(data.auto_mapping.credit ?? "");
+    setMerchantCol(data.auto_mapping.merchant ?? "");
+    setNoteCol(data.auto_mapping.note ?? "");
+  }
+
+  useEffect(() => {
+    if (job?.status !== "parsing") return;
+    let active = true;
+    const poll = setInterval(async () => {
+      try {
+        const updated = await apiFetch<ImportJobOut>(`/me/import/${job.id}`);
+        if (!active || updated.status === "parsing") return;
+        clearInterval(poll);
+        setJob(updated);
+        setError(null);
+        if (updated.status === "ready") selectColumns(updated);
+      } catch {
+        if (active) setError("Не удалось обновить статус PDF. Продолжаем проверку.");
+      }
+    }, 2000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [job]);
+
   async function uploadFile(file: File) {
     setError(null);
     setResult(null);
     setJob(null);
     setUploading(true);
+    const pdf = format === "pdf";
+    void track("import_upload_started", {
+      format: pdf ? "pdf" : file.name.toLowerCase().endsWith(".csv") ? "csv" : "xlsx",
+    });
     try {
-      const token = getToken();
       const form = new FormData();
       form.append("file", file);
 
-      const res = await fetch(`${API}/api/v1/me/import/upload`, {
+      const data = await apiFetch<ImportJobOut>(`/me/import/${pdf ? "pdf" : "upload"}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: form,
       });
-      if (!res.ok) {
-        throw new Error(await res.text());
-      }
-      const data: ImportJobOut = await res.json();
       setJob(data);
-      setDateCol(data.auto_mapping.date ?? data.columns[0] ?? "");
-      setAmountCol(data.auto_mapping.amount ?? data.columns[1] ?? "");
-      setMerchantCol(data.auto_mapping.merchant ?? "");
-      setNoteCol(data.auto_mapping.note ?? "");
+      if (data.status === "ready") selectColumns(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка загрузки");
     } finally {
@@ -113,8 +142,8 @@ export default function ImportPage() {
 
   async function commit() {
     if (!job) return;
-    if (!dateCol || !amountCol) {
-      setError("Выберите колонку даты и суммы");
+    if (!dateCol || (!amountCol && !debitCol)) {
+      setError("Выберите колонку даты и колонку суммы или расхода");
       return;
     }
     setCommitting(true);
@@ -130,17 +159,29 @@ export default function ImportPage() {
           body: JSON.stringify({
             mapping: {
               date: dateCol,
-              amount: amountCol,
+              amount: amountCol || null,
+              debit: debitCol || null,
+              credit: creditCol || null,
               merchant: merchantCol || null,
               note: noteCol || null,
             },
             default_category_id: defaultCat,
+            auto_categorize: defaultCategoryId !== "__none",
           }),
         }
       );
+      void track("import_commit_success", {
+        imported: data.imported,
+        auto_categorized: data.auto_categorized,
+      });
       setResult(data);
       setJob(null);
     } catch (err) {
+      try {
+        setJob(await apiFetch<ImportJobOut>(`/me/import/${job.id}`));
+      } catch {
+        // Keep the current mapping if refreshing the job fails.
+      }
       setError(err instanceof Error ? err.message : "Ошибка импорта");
     } finally {
       setCommitting(false);
@@ -150,12 +191,12 @@ export default function ImportPage() {
   async function cancelJob() {
     if (!job) return;
     try {
-      await fetch(`${API}/api/v1/me/import/${job.id}`, {
-        method: "DELETE",
-        headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
-      });
-    } catch {}
-    setJob(null);
+      await apiFetch<void>(`/me/import/${job.id}`, { method: "DELETE" });
+    } catch {
+      setError("Не удалось удалить задание импорта");
+      return;
+    }
+    reset();
   }
 
   function reset() {
@@ -193,6 +234,22 @@ export default function ImportPage() {
 
       {error && <p className="text-danger text-sm mb-3">{error}</p>}
 
+      {job?.status === "parsing" && (
+        <Card className="p-4 space-y-3">
+          <p role="status">Обрабатываем PDF</p>
+          <Button variant="ghost" onClick={cancelJob}>Отменить</Button>
+        </Card>
+      )}
+
+      {!job && !result && (
+        <div className="flex gap-2 mb-4" aria-label="Формат выписки">
+          <Button variant={format === "table" ? "primary" : "ghost"} onClick={() => setFormat("table")}
+            disabled={uploading}>CSV / XLSX</Button>
+          <Button variant={format === "pdf" ? "primary" : "ghost"} onClick={() => setFormat("pdf")}
+            disabled={uploading}>PDF</Button>
+        </div>
+      )}
+
       {!job && !result && (
         <>
           <Card className="p-6 mb-4">
@@ -203,12 +260,12 @@ export default function ImportPage() {
             >
               <p className="font-medium mb-1">Перетащите файл сюда</p>
               <p className="text-sm text-muted mb-4">
-                CSV или XLSX, до 10 МБ и 5000 строк
+                {format === "pdf" ? "PDF" : "CSV или XLSX"}, до {format === "pdf" ? 5 : 10} МБ и 5000 строк
               </p>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,.xlsx,.xlsm"
+                accept={format === "pdf" ? "application/pdf,.pdf" : ".csv,.xlsx,.xlsm"}
                 onChange={onFileChange}
                 className="hidden"
               />
@@ -234,7 +291,14 @@ export default function ImportPage() {
         </>
       )}
 
-      {job && (
+      {job?.status === "error" && (
+        <Card className="p-4 space-y-3">
+          <p role="alert" className="text-danger">{job.error || "Ошибка импорта"}</p>
+          <Button onClick={cancelJob}>Сбросить</Button>
+        </Card>
+      )}
+
+      {job?.status === "ready" && (
         <>
           <Card className="p-4 mb-4">
             <p className="font-medium">{job.original_filename}</p>
@@ -265,7 +329,7 @@ export default function ImportPage() {
               </div>
               <div>
                 <label className="text-sm text-muted block mb-1">
-                  Сумма <span className="text-danger">*</span>
+                  Сумма {!job.auto_mapping.debit && <span className="text-danger">*</span>}
                 </label>
                 <select
                   value={amountCol}
@@ -280,6 +344,22 @@ export default function ImportPage() {
                   ))}
                 </select>
               </div>
+              {[
+                { label: "Расход", detected: job.auto_mapping.debit, value: debitCol, set: setDebitCol },
+                { label: "Приход", detected: job.auto_mapping.credit, value: creditCol, set: setCreditCol },
+              ].filter((field) => field.detected).map((field) => (
+                <label key={field.label} className="block text-sm text-muted">
+                  {field.label}
+                  <select
+                    value={field.value}
+                    onChange={(e) => field.set(e.target.value)}
+                    className="mt-1 w-full px-4 py-3 rounded-xl border border-line bg-bg text-ink"
+                  >
+                    <option value="">Не использовать</option>
+                    {job.columns.map((column) => <option key={column}>{column}</option>)}
+                  </select>
+                </label>
+              ))}
               <div>
                 <label className="text-sm text-muted block mb-1">
                   Мерчант / описание
@@ -378,7 +458,7 @@ export default function ImportPage() {
             <Button
               fullWidth
               onClick={commit}
-              disabled={committing || !dateCol || !amountCol}
+              disabled={committing || !dateCol || (!amountCol && !debitCol)}
             >
               {committing
                 ? "Импортируем..."

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Stepper, ThemeToggle } from "@/components";
 import { apiFetch, getToken } from "@/lib/api";
+import { track } from "@/lib/analytics";
 
 const TOTAL_STEPS = 3;
 
@@ -24,6 +25,10 @@ export default function OnboardingPage() {
     }
     setReady(true);
   }, [router]);
+
+  useEffect(() => {
+    if (ready) void track("onboarding_step_viewed", { step: step + 1 });
+  }, [ready, step]);
 
   async function finish() {
     setLoading(true);

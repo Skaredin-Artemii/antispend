@@ -10,6 +10,7 @@ from app.deps import get_current_user
 from app.models import Budget, Category, Transaction, User
 from app.schemas import InsightOut, StreakOut
 from app.services.analytics import log_event
+from app.services.category_budgets import monthly_category_budgets
 
 router = APIRouter(prefix="/me/insights", tags=["insights"])
 
@@ -323,6 +324,19 @@ async def get_insights(
                         meta={"diff_pct": diff_pct},
                     )
                 )
+
+    for category_budget in await monthly_category_budgets(db, user.id, today):
+        if category_budget.spent <= category_budget.amount:
+            continue
+        over = round(category_budget.spent - category_budget.amount, 2)
+        insights.append(InsightOut(
+            id=f"category_budget_over:{category_budget.category_id}",
+            type="category_budget_over",
+            title=f"Лимит превышен: {category_budget.category_name}",
+            description=f"Перерасход по категории — {over:g} ₽.",
+            severity="danger",
+            meta={"category_id": str(category_budget.category_id), "over": over},
+        ))
 
     ORDER = {"danger": 0, "warning": 1, "info": 2, "success": 3}
     insights.sort(key=lambda i: ORDER.get(i.severity, 4))

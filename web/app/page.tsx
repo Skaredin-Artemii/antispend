@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
+import { track } from "@/lib/analytics";
+import { CategoryBudget, CategoryBudgetRow } from "@/components/CategoryBudgets";
 import {
   BottomNav,
   BottomSheet,
@@ -66,6 +68,7 @@ type ReminderDue = { due: boolean; reason: string | null };
 export default function Home() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
+  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
   const [budget, setBudget] = useState<Budget | null>(null);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [txsTotal, setTxsTotal] = useState(0);
@@ -86,6 +89,8 @@ export default function Home() {
       router.push("/login");
       return;
     }
+    void track("app_opened");
+    apiFetch<CategoryBudget[]>("/me/category-budgets").then(setCategoryBudgets).catch(() => {});
     (async () => {
       try {
         const meData = await apiFetch<Me>("/me");
@@ -161,6 +166,7 @@ export default function Home() {
       setMerchant("");
       setCategoryId("");
       setSheetOpen(false);
+      apiFetch<CategoryBudget[]>("/me/category-budgets").then(setCategoryBudgets).catch(() => {});
 
       // перезапросим инсайты, streak и due
       try {
@@ -215,6 +221,13 @@ export default function Home() {
           <Button className="mt-3" onClick={() => setSheetOpen(true)}>
             Добавить трату
           </Button>
+        </Card>
+      )}
+
+      {categoryBudgets.length > 0 && (
+        <Card className="p-4 mb-4 space-y-3">
+          <h2 className="font-semibold">Бюджеты по категориям</h2>
+          {categoryBudgets.slice(0, 3).map((item) => <CategoryBudgetRow key={item.category_id} budget={item} />)}
         </Card>
       )}
 
