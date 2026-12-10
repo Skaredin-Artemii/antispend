@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.security import decode_access_token
@@ -21,4 +22,12 @@ async def get_current_user(
     user = await db.get(User, user_id)
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "user not found")
+    return user
+
+
+async def get_admin_user(user: User = Depends(get_current_user)) -> User:
+    if not settings.admin_emails_list:
+        raise HTTPException(404)
+    if user.email.lower() not in settings.admin_emails_list:
+        raise HTTPException(404)
     return user

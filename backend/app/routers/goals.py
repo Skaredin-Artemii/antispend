@@ -8,6 +8,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Goal, User
 from app.schemas import GoalContribute, GoalCreate, GoalOut
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/me/goals", tags=["goals"])
 
@@ -34,6 +35,10 @@ async def create_goal(
     db.add(goal)
     await db.commit()
     await db.refresh(goal)
+    await log_event(
+        db, user.id, "goal_created",
+        {"target": float(goal.target_amount)},
+    )
     return GoalOut.model_validate(goal, from_attributes=True)
 
 

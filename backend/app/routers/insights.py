@@ -9,6 +9,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Budget, Category, Transaction, User
 from app.schemas import InsightOut, StreakOut
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/me/insights", tags=["insights"])
 
@@ -67,6 +68,8 @@ async def _count_range(db: AsyncSession, user_id, start: date, end: date) -> int
 async def get_insights(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
+    await log_event(db, user.id, "insights_viewed")
+
     insights: list[InsightOut] = []
     today = date.today()
     cur_start, cur_end = _month_bounds(today)
@@ -81,7 +84,6 @@ async def get_insights(
 
     cur_total = await _sum_range(db, user.id, cur_start, cur_end)
 
-    # --- топ-категория месяца ---
     top_row = (
         await db.execute(
             select(
@@ -114,7 +116,6 @@ async def get_insights(
             )
         )
 
-    # --- бюджет: превышение / прогноз / хорошо ---
     if budget and float(budget.amount) > 0:
         budget_amount = float(budget.amount)
         days_left = max((cur_end - today).days + 1, 0)
@@ -158,13 +159,11 @@ async def get_insights(
                     )
                 )
 
-    # --- сопоставимые периоды: текущий месяц по сегодня, прошлый — по тот же день ---
     prev_days = monthrange(prev_last.year, prev_last.month)[1]
     days_comparable = min(today.day, prev_days)
     cur_cutoff = cur_start + timedelta(days=days_comparable - 1)
     prev_cutoff = prev_start + timedelta(days=days_comparable - 1)
 
-    # --- темп vs прошлый месяц ---
     prev_comparable = await _sum_range(db, user.id, prev_start, prev_cutoff)
     if prev_comparable > 0 and cur_total > 0:
         diff_pct = int(round((cur_total - prev_comparable) / prev_comparable * 100))
@@ -184,7 +183,6 @@ async def get_insights(
                 )
             )
 
-    # --- категория с самым большим ростом месяц-к-месяцу ---
     cur_by_cat = (
         await db.execute(
             select(
@@ -243,7 +241,6 @@ async def get_insights(
             )
         )
 
-    # --- самый дорогой день месяца ---
     top_day = (
         await db.execute(
             select(
@@ -274,7 +271,6 @@ async def get_insights(
                 )
             )
 
-    # --- подписки: были в прошлом месяце, не было в этом ---
     subs_cat = (
         await db.execute(
             select(Category)
@@ -305,7 +301,6 @@ async def get_insights(
                 )
             )
 
-    # --- средний чек vs прошлый месяц ---
     count_cur = await _count_range(db, user.id, cur_start, cur_cutoff)
     count_prev = await _count_range(db, user.id, prev_start, prev_cutoff)
     if count_cur >= 3 and count_prev >= 3:
@@ -329,7 +324,6 @@ async def get_insights(
                     )
                 )
 
-    # --- сортировка: важное вперёд ---
     ORDER = {"danger": 0, "warning": 1, "info": 2, "success": 3}
     insights.sort(key=lambda i: ORDER.get(i.severity, 4))
 

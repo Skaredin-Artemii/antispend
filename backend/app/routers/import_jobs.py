@@ -13,6 +13,8 @@ from app.schemas import (
     ImportCommitResult,
     ImportJobOut,
 )
+from app.services.analytics import log_event
+from app.services.categorizer import detect_category_slug
 from app.services.import_parser import (
     detect_mapping,
     parse_amount,
@@ -23,7 +25,7 @@ from app.services.import_parser import (
 
 router = APIRouter(prefix="/me/import", tags=["import"])
 
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+MAX_FILE_SIZE = 10 * 1024 * 1024
 MAX_ROWS = 5000
 
 
@@ -79,7 +81,6 @@ async def upload(
     if len(rows) > MAX_ROWS:
         raise HTTPException(400, f"Больше {MAX_ROWS} строк — разделите файл на части")
 
-    # Убираем все прошлые необработанные импорты этого пользователя
     await db.execute(
         delete(ImportJob).where(
             ImportJob.user_id == user.id, ImportJob.status != "committed"
@@ -151,10 +152,15 @@ async def commit_job(
         if cat is None or (cat.user_id is not None and cat.user_id != user.id):
             raise HTTPException(400, "Категория не найдена")
 
+    system_cats = (
+        await db.execute(select(Category).where(Category.user_id.is_(None)))
+    ).scalars().all()
+    category_by_slug: dict[str, uuid.UUID] = {c.slug: c.id for c in system_cats}
+    auto_categorized_count = 0
+
     errors: list[str] = []
     to_insert: list[Transaction] = []
 
-    # Для дедупликации: берём все существующие траты пользователя
     existing_rows = (
         await db.execute(
             select(Transaction.spent_on, Transaction.amount, Transaction.merchant).where(
@@ -170,7 +176,7 @@ async def commit_job(
     seen_in_file: set[tuple[date_type, float, str]] = set()
     skipped = 0
 
-    for i, row in enumerate(job.rows_parsed, start=2):  # start=2 — первая строка заголовки
+    for i, row in enumerate(job.rows_parsed, start=2):
         try:
             raw_date = row.get(mapping.date, "")
             raw_amount = row.get(mapping.amount, "")
@@ -199,6 +205,20 @@ async def commit_job(
                 n = (row.get(mapping.note) or "").strip()
                 note = n or None
 
+            if payload.default_category_id is None:
+                slug = detect_category_slug(merchant, note)
+                if slug:
+                    cat_id = category_by_slug.get(slug)
+                    if cat_id is not None:
+                        category_id_for_row = cat_id
+                        auto_categorized_count += 1
+                    else:
+                        category_id_for_row = None
+                else:
+                    category_id_for_row = None
+            else:
+                category_id_for_row = payload.default_category_id
+
             key = (
                 parsed_date,
                 round(parsed_amount, 2),
@@ -212,7 +232,7 @@ async def commit_job(
             to_insert.append(
                 Transaction(
                     user_id=user.id,
-                    category_id=payload.default_category_id,
+                    category_id=category_id_for_row,
                     amount=parsed_amount,
                     currency="RUB",
                     spent_on=parsed_date,
@@ -232,6 +252,14 @@ async def commit_job(
     job.status = "committed"
     await db.commit()
 
+    await log_event(
+        db, user.id, "tx_imported",
+        {"imported": len(to_insert), "skipped": skipped, "auto": auto_categorized_count},
+    )
+
     return ImportCommitResult(
-        imported=len(to_insert), skipped=skipped, errors=errors
+        imported=len(to_insert),
+        skipped=skipped,
+        errors=errors,
+        auto_categorized=auto_categorized_count,
     )

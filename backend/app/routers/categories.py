@@ -9,6 +9,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Category, User
 from app.schemas import CategoryCreate, CategoryOut
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 

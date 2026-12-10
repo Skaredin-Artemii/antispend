@@ -37,8 +37,18 @@ type Period = "month" | "year" | "all";
 
 const HOUR_OPTIONS = [8, 10, 12, 14, 16, 18, 20, 22];
 const MONTHS_RU = [
-  "января","февраля","марта","апреля","мая","июня",
-  "июля","августа","сентября","октября","ноября","декабря",
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
 ];
 
 function formatMemberSince(iso: string): string {
@@ -83,7 +93,8 @@ export default function ProfilePage() {
         setStats(statsData);
         setReminders(remData);
       } catch (err) {
-        if (err instanceof Error && err.message !== "unauthorized") setError(err.message);
+        if (err instanceof Error && err.message !== "unauthorized")
+          setError(err.message);
       }
     })();
   }, [router]);
@@ -125,17 +136,21 @@ export default function ProfilePage() {
     setError(null);
     try {
       const token = getToken();
-      const res = await fetch(`${API}/api/v1/me/export/${format}?period=${period}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const res = await fetch(
+        `${API}/api/v1/me/export/${format}?period=${period}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
       if (!res.ok) throw new Error(await res.text());
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       const filename =
-        res.headers.get("Content-Disposition")?.match(/filename="(.+?)"/)?.[1] ??
-        `antispend.${format}`;
+        res.headers
+          .get("Content-Disposition")
+          ?.match(/filename="(.+?)"/)?.[1] ?? `antispend.${format}`;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
@@ -177,8 +192,6 @@ export default function ProfilePage() {
 
   if (!ready) return null;
 
-  const initialsName = me?.display_name || me?.email?.split("@")[0] || "";
-
   return (
     <main className="min-h-dvh max-w-2xl mx-auto p-4 pb-32">
       <header className="flex items-center justify-between mb-6">
@@ -217,7 +230,9 @@ export default function ProfilePage() {
           <div className="grid grid-cols-2 gap-2">
             <div className="bg-surface border border-line rounded-2xl shadow-card p-4">
               <p className="text-xs text-muted">С нами с</p>
-              <p className="font-semibold mt-1">{formatMemberSince(stats.member_since)}</p>
+              <p className="font-semibold mt-1">
+                {formatMemberSince(stats.member_since)}
+              </p>
             </div>
             <div className="bg-surface border border-line rounded-2xl shadow-card p-4">
               <p className="text-xs text-muted">Записано трат</p>
@@ -269,7 +284,9 @@ export default function ProfilePage() {
             </div>
             <Toggle
               checked={!!reminders?.enabled}
-              onChange={(v) => reminders && saveReminders({ ...reminders, enabled: v })}
+              onChange={(v) =>
+                reminders && saveReminders({ ...reminders, enabled: v })
+              }
               disabled={!reminders}
               label="Включить напоминания"
             />
@@ -279,7 +296,8 @@ export default function ProfilePage() {
             <select
               value={reminders?.hour ?? 20}
               onChange={(e) =>
-                reminders && saveReminders({ ...reminders, hour: Number(e.target.value) })
+                reminders &&
+                saveReminders({ ...reminders, hour: Number(e.target.value) })
               }
               disabled={!reminders?.enabled}
               className="w-full px-4 py-3 rounded-xl border border-line bg-bg text-ink outline-none focus:border-primary disabled:opacity-50"
@@ -294,7 +312,7 @@ export default function ProfilePage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="История" description="Полный список трат с фильтрами.">
+      <SettingsSection title="История" description="Все траты, инсайты и импорт.">
         <div className="p-4 space-y-2">
           <Link href="/reports">
             <Button variant="ghost" fullWidth>
@@ -306,20 +324,36 @@ export default function ProfilePage() {
               Все инсайты
             </Button>
           </Link>
+          <Link href="/import">
+            <Button variant="ghost" fullWidth>
+              Импорт выписки
+            </Button>
+          </Link>
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Экспорт" description="Скачай свои траты в удобном формате.">
+      <SettingsSection
+        title="Экспорт"
+        description="Скачай свои траты в удобном формате."
+      >
         <div className="p-4 space-y-3">
           <div>
             <p className="text-xs text-muted mb-2">Этот месяц</p>
             <div className="flex gap-2">
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("csv", "month")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("csv", "month")}
+              >
                 {exporting === "csv-month" ? "..." : "CSV"}
               </Button>
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("xlsx", "month")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("xlsx", "month")}
+              >
                 {exporting === "xlsx-month" ? "..." : "XLSX"}
               </Button>
             </div>
@@ -327,12 +361,20 @@ export default function ProfilePage() {
           <div>
             <p className="text-xs text-muted mb-2">Этот год</p>
             <div className="flex gap-2">
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("csv", "year")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("csv", "year")}
+              >
                 {exporting === "csv-year" ? "..." : "CSV"}
               </Button>
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("xlsx", "year")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("xlsx", "year")}
+              >
                 {exporting === "xlsx-year" ? "..." : "XLSX"}
               </Button>
             </div>
@@ -340,12 +382,20 @@ export default function ProfilePage() {
           <div>
             <p className="text-xs text-muted mb-2">Всё время</p>
             <div className="flex gap-2">
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("csv", "all")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("csv", "all")}
+              >
                 {exporting === "csv-all" ? "..." : "CSV"}
               </Button>
-              <Button variant="ghost" fullWidth disabled={exporting !== null}
-                onClick={() => download("xlsx", "all")}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={exporting !== null}
+                onClick={() => download("xlsx", "all")}
+              >
                 {exporting === "xlsx-all" ? "..." : "XLSX"}
               </Button>
             </div>
@@ -384,7 +434,11 @@ export default function ProfilePage() {
         </div>
       </SettingsSection>
 
-      <BottomSheet open={editNameOpen} onClose={() => setEditNameOpen(false)} title="Ваше имя">
+      <BottomSheet
+        open={editNameOpen}
+        onClose={() => setEditNameOpen(false)}
+        title="Ваше имя"
+      >
         <form onSubmit={saveName} className="space-y-3">
           <Input
             type="text"
@@ -408,7 +462,8 @@ export default function ProfilePage() {
         <div className="space-y-3">
           <p className="text-sm text-muted">
             Все траты, цели, бюджеты и настройки будут удалены безвозвратно.
-            Введите <span className="font-semibold text-ink">УДАЛИТЬ</span> для подтверждения.
+            Введите <span className="font-semibold text-ink">УДАЛИТЬ</span> для
+            подтверждения.
           </p>
           <Input
             type="text"
@@ -416,7 +471,12 @@ export default function ProfilePage() {
             onChange={(e) => setDeleteConfirm(e.target.value)}
             placeholder="УДАЛИТЬ"
           />
-          <Button variant="danger" fullWidth onClick={deleteAccount} disabled={saving}>
+          <Button
+            variant="danger"
+            fullWidth
+            onClick={deleteAccount}
+            disabled={saving}
+          >
             {saving ? "Удаляем..." : "Удалить навсегда"}
           </Button>
         </div>

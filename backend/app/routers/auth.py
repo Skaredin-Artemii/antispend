@@ -10,6 +10,7 @@ from app.models import MagicToken, User
 from app.schemas import ConsumeRequest, MagicLinkRequest, MagicLinkResponse, TokenResponse
 from app.security import create_access_token, hash_magic_token, new_magic_token
 from app.services import entitlements
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,6 +45,7 @@ async def consume_magic_link(payload: ConsumeRequest, db: AsyncSession = Depends
         await db.commit()
         await db.refresh(user)
         await entitlements.grant_premium_forever(db, user)
+        await log_event(db, user.id, "user_registered", {"source": "magic_link"})
 
     mt.used_at = datetime.now(tz=timezone.utc)
     await db.commit()

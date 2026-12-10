@@ -8,6 +8,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import ReminderSetting, Transaction, User
 from app.schemas import ReminderDueOut, ReminderSettingsOut, ReminderSettingsUpsert
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/me/reminders", tags=["reminders"])
 

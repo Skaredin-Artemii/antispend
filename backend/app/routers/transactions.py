@@ -8,6 +8,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Transaction, User
 from app.schemas import TransactionCreate, TransactionListOut, TransactionOut
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -70,4 +71,8 @@ async def create_tx(
     db.add(tx)
     await db.commit()
     await db.refresh(tx)
+    await log_event(
+        db, user.id, "tx_added",
+        {"amount": float(tx.amount), "source": "manual"},
+    )
     return TransactionOut.model_validate(tx, from_attributes=True)

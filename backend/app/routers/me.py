@@ -13,6 +13,7 @@ from app.schemas import (
     UserStatsOut,
     UserUpdate,
 )
+from app.services.analytics import log_event
 from app.services.entitlements import current_features
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -52,7 +53,6 @@ async def update_me(
 async def delete_me(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
-    # Все FK настроены ON DELETE CASCADE / SET NULL — удалит связанные записи
     await db.delete(user)
     await db.commit()
 
@@ -104,4 +104,5 @@ async def complete_onboarding(
     if user.onboarding_completed_at is None:
         user.onboarding_completed_at = datetime.now(tz=timezone.utc)
         await db.commit()
+        await log_event(db, user.id, "onboarding_completed")
     return OnboardingCompleteOut(ok=True, completed_at=user.onboarding_completed_at)

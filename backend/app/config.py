@@ -17,9 +17,15 @@ class Settings(BaseSettings):
     JWT_TTL_MINUTES: int = 60 * 24 * 7
     MAGIC_LINK_TTL_MINUTES: int = 15
 
+    ADMIN_EMAILS: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def admin_emails_list(self) -> list[str]:
+        return [e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()]
 
 
 settings = Settings()

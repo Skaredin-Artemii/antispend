@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Category, Transaction, User
+from app.services.analytics import log_event
 
 router = APIRouter(prefix="/me/export", tags=["export"])
 
@@ -64,9 +65,21 @@ async def export_csv(
     writer.writerow(HEADERS)
     for r in rows:
         writer.writerow(
-            [r["date"], r["amount"], r["currency"], r["category"], r["merchant"], r["note"], r["source"]]
+            [
+                r["date"],
+                r["amount"],
+                r["currency"],
+                r["category"],
+                r["merchant"],
+                r["note"],
+                r["source"],
+            ]
         )
     buf.seek(0)
+
+    await log_event(
+        db, user.id, "export_clicked", {"format": "csv", "period": period, "rows": len(rows)}
+    )
 
     filename = f"antispend_{period}_{date.today().isoformat()}.csv"
     return StreamingResponse(
@@ -90,7 +103,15 @@ async def export_xlsx(
     ws.append(HEADERS)
     for r in rows:
         ws.append(
-            [r["date"], r["amount"], r["currency"], r["category"], r["merchant"], r["note"], r["source"]]
+            [
+                r["date"],
+                r["amount"],
+                r["currency"],
+                r["category"],
+                r["merchant"],
+                r["note"],
+                r["source"],
+            ]
         )
     ws.column_dimensions["A"].width = 12
     ws.column_dimensions["B"].width = 12
@@ -101,6 +122,10 @@ async def export_xlsx(
     stream = io.BytesIO()
     wb.save(stream)
     stream.seek(0)
+
+    await log_event(
+        db, user.id, "export_clicked", {"format": "xlsx", "period": period, "rows": len(rows)}
+    )
 
     filename = f"antispend_{period}_{date.today().isoformat()}.xlsx"
     return StreamingResponse(

@@ -186,3 +186,10 @@ class ImportCommitResult(BaseModel):
     imported: int
     skipped: int
     errors: list[str] = []
+
+
+class ImportCommitResult(BaseModel):
+    imported: int
+    skipped: int
+    errors: list[str] = []
+    auto_categorized: int = 0
