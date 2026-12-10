@@ -45,7 +45,13 @@ type Tx = {
   created_at: string;
 };
 type TxList = { items: Tx[]; total: number; limit: number; offset: number };
-type Budget = { id: string; period: string; amount: number; currency: string; updated_at: string };
+type Budget = {
+  id: string;
+  period: string;
+  amount: number;
+  currency: string;
+  updated_at: string;
+};
 type Insight = {
   id: string;
   type: string;
@@ -246,7 +252,14 @@ export default function Home() {
 
       {insights.length > 0 && (
         <section className="mb-4">
-          <h2 className="font-medium mb-2">Инсайты</h2>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="font-medium">Инсайты</h2>
+            {insights.length > 3 && (
+              <Link href="/insights" className="text-sm text-primary underline">
+                Все ({insights.length})
+              </Link>
+            )}
+          </div>
           <div className="space-y-2">
             {insights.slice(0, 3).map((i) => (
               <InsightCard key={i.id} insight={i} />
