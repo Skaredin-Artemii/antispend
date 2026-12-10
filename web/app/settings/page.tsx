@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
 import { BottomNav, Button, ThemeToggle, Toggle } from "@/components";
 import { SettingsSection } from "@/components/SettingsSection";
 import { useTheme } from "@/lib/theme";
-import Link from "next/link";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
@@ -103,7 +103,9 @@ export default function SettingsPage() {
 
       <SettingsSection title="Тема" description="Светлая или тёмная.">
         <div className="p-4 flex items-center justify-between">
-          <p className="text-sm text-muted">Текущая: {theme === "dark" ? "тёмная" : "светлая"}</p>
+          <p className="text-sm text-muted">
+            Текущая: {theme === "dark" ? "тёмная" : "светлая"}
+          </p>
           <ThemeToggle />
         </div>
       </SettingsSection>
@@ -122,9 +124,7 @@ export default function SettingsPage() {
             </div>
             <Toggle
               checked={!!reminders?.enabled}
-              onChange={(v) =>
-                reminders && saveReminders({ ...reminders, enabled: v })
-              }
+              onChange={(v) => reminders && saveReminders({ ...reminders, enabled: v })}
               disabled={remindersSaving || !reminders}
               label="Включить напоминания"
             />
@@ -135,8 +135,7 @@ export default function SettingsPage() {
             <select
               value={reminders?.hour ?? 20}
               onChange={(e) =>
-                reminders &&
-                saveReminders({ ...reminders, hour: Number(e.target.value) })
+                reminders && saveReminders({ ...reminders, hour: Number(e.target.value) })
               }
               disabled={!reminders?.enabled || remindersSaving}
               className="w-full px-4 py-3 rounded-xl border border-line bg-bg text-ink outline-none focus:border-primary disabled:opacity-50"
@@ -148,6 +147,16 @@ export default function SettingsPage() {
               ))}
             </select>
           </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title="История" description="Полный список трат с фильтрами.">
+        <div className="p-4">
+          <Link href="/reports">
+            <Button variant="ghost" fullWidth>
+              Открыть все траты
+            </Button>
+          </Link>
         </div>
       </SettingsSection>
 
@@ -227,15 +236,6 @@ export default function SettingsPage() {
           <Button variant="danger" onClick={logout}>
             Выйти
           </Button>
-        </div>
-      
-      <SettingsSection title="История" description="Полный список трат с фильтрами.">
-        <div className="p-4">
-            <Link href="/reports">
-                <Button variant="ghost" fullWidth>
-                    Открыть все траты
-                </Button>
-            </Link>
         </div>
       </SettingsSection>
 

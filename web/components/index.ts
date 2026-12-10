@@ -10,3 +10,7 @@ export { Stepper } from "./Stepper";
 export { InsightCard } from "./InsightCard";
 export { ProgressRing } from "./ProgressRing";
 export { BottomNav } from "./BottomNav";
+export { StreakBadge } from "./StreakBadge";
+export { Toggle } from "./Toggle";
+export { InstallPrompt } from "./InstallPrompt";
+export { ServiceWorkerRegister } from "./ServiceWorkerRegister";
