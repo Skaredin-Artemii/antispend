@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const items = [
   { href: "/", label: "Сегодня", icon: "◐" },
   { href: "/goals", label: "Цели", icon: "◯" },
+  { href: "/profile", label: "Профиль", icon: "◉" },
 ];
 
 export function BottomNav() {

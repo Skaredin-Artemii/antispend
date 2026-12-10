@@ -14,3 +14,4 @@ export { StreakBadge } from "./StreakBadge";
 export { Toggle } from "./Toggle";
 export { InstallPrompt } from "./InstallPrompt";
 export { ServiceWorkerRegister } from "./ServiceWorkerRegister";
+export { Avatar } from "./Avatar";

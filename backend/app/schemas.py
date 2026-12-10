@@ -144,3 +144,15 @@ class TransactionListOut(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class UserUpdate(BaseModel):
+    display_name: str | None = Field(None, max_length=120)
+
+
+class UserStatsOut(BaseModel):
+    member_since: datetime
+    transactions_count: int
+    avg_check: float
+    top_category_name: str | None
+    top_category_amount: float | None
