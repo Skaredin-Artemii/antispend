@@ -1,14 +1,25 @@
 import uuid
+from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import ImportJob, User
-from app.schemas import ImportJobOut
-from app.services.import_parser import detect_mapping, parse_csv, parse_xlsx
+from app.models import Category, ImportJob, Transaction, User
+from app.schemas import (
+    ImportCommitRequest,
+    ImportCommitResult,
+    ImportJobOut,
+)
+from app.services.import_parser import (
+    detect_mapping,
+    parse_amount,
+    parse_csv,
+    parse_date,
+    parse_xlsx,
+)
 
 router = APIRouter(prefix="/me/import", tags=["import"])
 
@@ -114,3 +125,113 @@ async def delete_job(
         raise HTTPException(404, "Импорт не найден")
     await db.delete(job)
     await db.commit()
+
+
+@router.post("/{job_id}/commit", response_model=ImportCommitResult)
+async def commit_job(
+    job_id: uuid.UUID,
+    payload: ImportCommitRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    job = await db.get(ImportJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(404, "Импорт не найден")
+    if job.status == "committed":
+        raise HTTPException(400, "Импорт уже был применён")
+
+    mapping = payload.mapping
+    if mapping.date not in job.columns:
+        raise HTTPException(400, f"Колонка даты '{mapping.date}' не найдена в файле")
+    if mapping.amount not in job.columns:
+        raise HTTPException(400, f"Колонка суммы '{mapping.amount}' не найдена в файле")
+
+    if payload.default_category_id is not None:
+        cat = await db.get(Category, payload.default_category_id)
+        if cat is None or (cat.user_id is not None and cat.user_id != user.id):
+            raise HTTPException(400, "Категория не найдена")
+
+    errors: list[str] = []
+    to_insert: list[Transaction] = []
+
+    # Для дедупликации: берём все существующие траты пользователя
+    existing_rows = (
+        await db.execute(
+            select(Transaction.spent_on, Transaction.amount, Transaction.merchant).where(
+                Transaction.user_id == user.id
+            )
+        )
+    ).all()
+    existing_keys: set[tuple[date_type, float, str]] = {
+        (row.spent_on, round(float(row.amount), 2), (row.merchant or "").strip().lower())
+        for row in existing_rows
+    }
+
+    seen_in_file: set[tuple[date_type, float, str]] = set()
+    skipped = 0
+
+    for i, row in enumerate(job.rows_parsed, start=2):  # start=2 — первая строка заголовки
+        try:
+            raw_date = row.get(mapping.date, "")
+            raw_amount = row.get(mapping.amount, "")
+
+            parsed_date = parse_date(raw_date)
+            if parsed_date is None:
+                skipped += 1
+                if len(errors) < 5:
+                    errors.append(f"Строка {i}: не удалось разобрать дату '{raw_date}'")
+                continue
+
+            parsed_amount = parse_amount(raw_amount)
+            if parsed_amount is None or parsed_amount <= 0:
+                skipped += 1
+                if len(errors) < 5:
+                    errors.append(f"Строка {i}: не удалось разобрать сумму '{raw_amount}'")
+                continue
+
+            merchant = None
+            if mapping.merchant:
+                m = (row.get(mapping.merchant) or "").strip()
+                merchant = m[:120] or None
+
+            note = None
+            if mapping.note:
+                n = (row.get(mapping.note) or "").strip()
+                note = n or None
+
+            key = (
+                parsed_date,
+                round(parsed_amount, 2),
+                (merchant or "").strip().lower(),
+            )
+            if key in existing_keys or key in seen_in_file:
+                skipped += 1
+                continue
+            seen_in_file.add(key)
+
+            to_insert.append(
+                Transaction(
+                    user_id=user.id,
+                    category_id=payload.default_category_id,
+                    amount=parsed_amount,
+                    currency="RUB",
+                    spent_on=parsed_date,
+                    merchant=merchant,
+                    note=note,
+                    source="import",
+                )
+            )
+        except Exception as e:
+            skipped += 1
+            if len(errors) < 5:
+                errors.append(f"Строка {i}: {e}")
+
+    if to_insert:
+        db.add_all(to_insert)
+
+    job.status = "committed"
+    await db.commit()
+
+    return ImportCommitResult(
+        imported=len(to_insert), skipped=skipped, errors=errors
+    )

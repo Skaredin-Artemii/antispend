@@ -91,3 +91,53 @@ def detect_mapping(columns: list[str]) -> dict[str, str | None]:
                 result[field] = col
                 break
     return result
+
+DATE_FORMATS = [
+    "%Y-%m-%d",
+    "%d.%m.%Y",
+    "%d/%m/%Y",
+    "%d-%m-%Y",
+    "%Y/%m/%d",
+    "%d.%m.%y",
+    "%d/%m/%y",
+]
+
+
+def parse_date(value: str) -> date | None:
+    s = (value or "").strip()
+    if not s:
+        return None
+    # Иногда в дате есть время: "2025-01-15 14:30:00"
+    s_short = s.split(" ")[0].split("T")[0]
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(s_short, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def parse_amount(value: str) -> float | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    # Убираем всё, что не цифра, минус, точка, запятая
+    s = re.sub(r"[^\d\-.,]", "", s)
+    if not s:
+        return None
+    # Если и точка, и запятая — считаем, что запятая — разделитель тысяч
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            # 1.234,56 → 1234.56
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            # 1,234.56 → 1234.56
+            s = s.replace(",", "")
+    else:
+        s = s.replace(",", ".")
+    try:
+        return abs(float(s))
+    except ValueError:
+        return None

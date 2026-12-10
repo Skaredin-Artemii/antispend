@@ -168,3 +168,21 @@ class ImportJobOut(BaseModel):
     rows_preview: list[dict[str, str]]
     auto_mapping: dict[str, str | None]
     error: str | None = None
+
+
+class ImportMapping(BaseModel):
+    date: str
+    amount: str
+    merchant: str | None = None
+    note: str | None = None
+
+
+class ImportCommitRequest(BaseModel):
+    mapping: ImportMapping
+    default_category_id: uuid.UUID | None = None
+
+
+class ImportCommitResult(BaseModel):
+    imported: int
+    skipped: int
+    errors: list[str] = []
