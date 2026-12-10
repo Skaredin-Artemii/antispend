@@ -1,3 +1,5 @@
+import { setAdminSessionCookie } from "./session";
+
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 export function getToken(): string | null {
@@ -7,10 +9,12 @@ export function getToken(): string | null {
 
 export function setToken(token: string) {
   localStorage.setItem("token", token);
+  setAdminSessionCookie(token);
 }
 
 export function clearToken() {
   localStorage.removeItem("token");
+  setAdminSessionCookie(null);
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -18,7 +22,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   const res = await fetch(`${API}/api/v1${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers || {}),
     },
@@ -36,5 +40,6 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     throw new Error(`${res.status} ${text}`);
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json();
 }

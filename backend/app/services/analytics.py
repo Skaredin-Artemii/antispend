@@ -1,4 +1,5 @@
 import uuid
+from contextlib import suppress
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,4 +19,5 @@ async def log_event(
         db.add(entry)
         await db.commit()
     except Exception:
-        await db.rollback()
+        with suppress(Exception):
+            await db.rollback()

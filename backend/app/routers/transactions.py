@@ -1,12 +1,13 @@
 from datetime import date
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Transaction, User
+from app.models import Category, Transaction, User
 from app.schemas import TransactionCreate, TransactionListOut, TransactionOut
 from app.services.analytics import log_event
 
@@ -19,7 +20,7 @@ async def list_tx(
     offset: int = Query(0, ge=0),
     from_date: date | None = Query(None),
     to_date: date | None = Query(None),
-    category_id: str | None = Query(None),
+    category_id: UUID | None = Query(None),
     q: str | None = Query(None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -67,6 +68,12 @@ async def create_tx(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if payload.category_id is not None:
+        category = await db.scalar(select(Category.id).where(
+            Category.id == payload.category_id, or_(Category.user_id.is_(None), Category.user_id == user.id),
+        ))
+        if category is None:
+            raise HTTPException(400, "Категория не найдена")
     tx = Transaction(user_id=user.id, **payload.model_dump())
     db.add(tx)
     await db.commit()

@@ -26,6 +26,7 @@ async def _to_user_out(db: AsyncSession, user: User) -> UserOut:
         email=user.email,
         display_name=user.display_name,
         features=sorted(feats),
+        ai_enabled=user.ai_enabled,
         onboarding_completed_at=user.onboarding_completed_at,
     )
 
@@ -44,6 +45,8 @@ async def update_me(
     if payload.display_name is not None:
         name = payload.display_name.strip()
         user.display_name = name or None
+    if payload.ai_enabled is not None:
+        user.ai_enabled = payload.ai_enabled
     await db.commit()
     await db.refresh(user)
     return await _to_user_out(db, user)

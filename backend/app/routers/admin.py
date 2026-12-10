@@ -6,9 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import get_admin_user
-from app.models import AuditLog, Transaction, User
+from app.models import AuditLog, Category, Transaction, User
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/me")
+async def admin_me(_admin: User = Depends(get_admin_user)):
+    return {"is_admin": True}
 
 
 @router.get("/analytics/summary")
@@ -89,6 +94,58 @@ async def analytics_summary(
 
     activation_rate = round(activated / total_users * 100, 1) if total_users else 0.0
 
+    async def funnel(
+        steps: list[tuple[str, str, int | None]],
+    ) -> list[dict[str, str | int]]:
+        counts = []
+        for label, action, step in steps:
+            query = select(func.count(func.distinct(AuditLog.user_id))).where(
+                AuditLog.action == action, AuditLog.created_at >= now - timedelta(days=7)
+            )
+            if step is not None:
+                query = query.where(AuditLog.payload["step"].as_integer() == step)
+            counts.append({"step": label, "users": int(await db.scalar(query) or 0)})
+        return counts
+
+    onboarding_funnel = await funnel([
+        ("Шаг 1", "client:onboarding_step_viewed", 1),
+        ("Шаг 2", "client:onboarding_step_viewed", 2),
+        ("Шаг 3", "client:onboarding_step_viewed", 3),
+        ("Завершили", "onboarding_completed", None),
+    ])
+    import_funnel = await funnel([
+        ("Начали загрузку", "client:import_upload_started", None),
+        ("Получили превью", "import_ready", None),
+        ("Применили импорт", "tx_imported", None),
+    ])
+
+    month_start = now.date().replace(day=1)
+    amount = func.sum(Transaction.amount).label("amount")
+    transactions_this_month = Transaction.spent_on.between(month_start, now.date())
+    categories = await db.execute(
+        select(Category.id, Category.name, amount, func.count().label("transactions"))
+        .select_from(Transaction)
+        .outerjoin(Category, Transaction.category_id == Category.id)
+        .where(transactions_this_month)
+        .group_by(Category.id, Category.name)
+        .order_by(amount.desc(), Category.name)
+    )
+    merchant = func.btrim(Transaction.merchant).label("name")
+    merchants = await db.execute(
+        select(merchant, amount, func.count().label("transactions"))
+        .where(transactions_this_month, merchant != "")
+        .group_by(merchant)
+        .order_by(amount.desc(), merchant)
+        .limit(10)
+    )
+    recent_imports = await db.execute(
+        select(
+            func.coalesce(func.sum(AuditLog.payload["imported"].as_integer()), 0),
+            func.coalesce(func.sum(AuditLog.payload["auto"].as_integer()), 0),
+        ).where(AuditLog.action == "tx_imported", AuditLog.created_at >= now - timedelta(days=7))
+    )
+    imported, auto_categorized = recent_imports.one()
+
     return {
         "as_of": now.isoformat(),
         "users": {
@@ -107,5 +164,21 @@ async def analytics_summary(
             "avg_per_user": round(total_tx / total_users, 1) if total_users else 0,
         },
         "retention": retention,
+        "onboarding_funnel": onboarding_funnel,
+        "import_funnel": import_funnel,
+        "categories_distribution": [
+            {"id": str(row.id) if row.id else None, "name": row.name or "Без категории",
+             "amount": float(row.amount), "transactions": row.transactions}
+            for row in categories
+        ],
+        "top_merchants": [
+            {"name": row.name, "amount": float(row.amount), "transactions": row.transactions}
+            for row in merchants
+        ],
+        "auto_categorized": {
+            "imported_7d": imported,
+            "categorized_7d": auto_categorized,
+            "rate_pct": round(auto_categorized / imported * 100, 1) if imported else None,
+        },
         "events_last_7d": {row[0]: int(row[1]) for row in events_7d},
     }

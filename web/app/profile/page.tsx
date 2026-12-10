@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, clearToken, getToken } from "@/lib/api";
+import { track } from "@/lib/analytics";
+import { subscribePush } from "@/lib/push";
+import { CategoryBudgets } from "@/components/CategoryBudgets";
 import {
   Avatar,
   BottomNav,
@@ -23,6 +26,7 @@ type Me = {
   email: string;
   display_name: string | null;
   features: string[];
+  ai_enabled: boolean;
   onboarding_completed_at: string | null;
 };
 type Stats = {
@@ -67,6 +71,10 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
 
+  const [pushStatus, setPushStatus] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+
   const [editNameOpen, setEditNameOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
 
@@ -78,6 +86,7 @@ export default function ProfilePage() {
       router.push("/login");
       return;
     }
+    void track("profile_opened");
     setReady(true);
     (async () => {
       try {
@@ -127,6 +136,35 @@ export default function ProfilePage() {
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
+    }
+  }
+
+  async function saveAiEnabled(enabled: boolean) {
+    setAiBusy(true);
+    setError(null);
+    try {
+      setMe(await apiFetch<Me>("/me", {
+        method: "PATCH", body: JSON.stringify({ ai_enabled: enabled }),
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось изменить настройку AI");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function enablePush() {
+    setPushBusy(true);
+    setPushStatus("");
+    setError(null);
+    try {
+      await subscribePush();
+      if (reminders && !reminders.enabled) await saveReminders({ ...reminders, enabled: true });
+      setPushStatus("Устройство подписано на push-уведомления");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось включить push");
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -272,7 +310,7 @@ export default function ProfilePage() {
 
       <SettingsSection
         title="Напоминания"
-        description="Покажем баннер, если днём нет записанных трат."
+        description="Напомним, если за день нет записанных трат."
       >
         <div className="p-4 space-y-4">
           <div className="flex items-center justify-between">
@@ -309,6 +347,20 @@ export default function ProfilePage() {
               ))}
             </select>
           </div>
+          <Button variant="ghost" onClick={enablePush} disabled={pushBusy}>
+            Включить push-уведомления
+          </Button>
+          {pushStatus && <p role="status" className="text-sm text-success">{pushStatus}</p>}
+        </div>
+      </SettingsSection>
+
+      <CategoryBudgets />
+
+      <SettingsSection title="Импорт выписок">
+        <div className="p-4 flex items-center justify-between gap-3">
+          <span>AI-категоризация (экспериментально)</span>
+          <Toggle checked={!!me?.ai_enabled} onChange={(enabled) => void saveAiEnabled(enabled)}
+            disabled={!me || aiBusy} label="AI-категоризация" />
         </div>
       </SettingsSection>
 

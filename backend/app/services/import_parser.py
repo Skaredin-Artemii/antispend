@@ -1,5 +1,6 @@
 import csv
 import io
+import math
 import re
 from datetime import date, datetime
 from typing import Any
@@ -49,23 +50,18 @@ def _to_str(val: Any) -> str:
 
 
 def _clean_headers(raw_headers: list[Any]) -> list[str]:
+    used: set[str] = set()
     headers: list[str] = []
     for i, h in enumerate(raw_headers):
-        name = _to_str(h)
-        if not name:
-            name = f"col_{i}"
+        base = _to_str(h) or f"col_{i}"
+        name = base
+        suffix = 1
+        while name in used:
+            name = f"{base}_{suffix}"
+            suffix += 1
+        used.add(name)
         headers.append(name)
-    # Убираем дубли (добавляем суффикс)
-    seen: dict[str, int] = {}
-    result: list[str] = []
-    for h in headers:
-        if h in seen:
-            seen[h] += 1
-            result.append(f"{h}_{seen[h]}")
-        else:
-            seen[h] = 0
-            result.append(h)
-    return result
+    return headers
 
 
 def _is_probably_header(row: list[Any]) -> bool:
@@ -85,10 +81,16 @@ def _is_probably_header(row: list[Any]) -> bool:
 
 
 def _find_header_row(rows: list[list[Any]]) -> int | None:
-    for i in range(min(len(rows), 20)):  # смотрим первые 20 строк
-        if _is_probably_header(rows[i]):
+    fallback = None
+    for i, row in enumerate(rows[:20]):
+        if not _is_probably_header(row):
+            continue
+        mapping = detect_mapping([_to_str(cell) for cell in row])
+        if mapping["date"] and (mapping["amount"] or mapping["debit"] or mapping["credit"]):
             return i
-    return None
+        if fallback is None:
+            fallback = i
+    return fallback
 
 
 def parse_csv(content: bytes) -> tuple[list[str], list[dict[str, str]]]:
@@ -103,19 +105,29 @@ def parse_csv(content: bytes) -> tuple[list[str], list[dict[str, str]]]:
         raise ValueError("Не удалось определить кодировку файла")
 
     sample = text[:16384]
+    delimiters = ";\t,|"
     try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
-        delimiter = dialect.delimiter
+        preferred = csv.Sniffer().sniff(sample, delimiters=delimiters).delimiter
+        delimiters = preferred + delimiters.replace(preferred, "")
     except csv.Error:
-        counts = {
-            ";": sample.count(";"),
-            ",": sample.count(","),
-            "\t": sample.count("\t"),
-            "|": sample.count("|"),
-        }
-        delimiter = max(counts, key=counts.get) if max(counts.values()) > 0 else ";"
+        pass
 
-    all_rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    def header_score(delimiter: str) -> tuple[bool, bool, int]:
+        from itertools import islice
+
+        rows = list(islice(csv.reader(io.StringIO(sample, newline=""), delimiter=delimiter), 21))
+        idx = _find_header_row(rows)
+        if idx is None:
+            return False, False, 0
+        columns = _clean_headers(rows[idx])
+        mapping = detect_mapping(columns)
+        matches = sum(value is not None for value in mapping.values())
+        has_expense = bool(mapping["amount"] or mapping["debit"])
+        consistent = idx + 1 < len(rows) and len(rows[idx + 1]) == len(columns)
+        return bool(mapping["date"] and has_expense), consistent, matches
+
+    delimiter = max(delimiters, key=header_score)
+    all_rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
     if not all_rows:
         return [], []
 
@@ -164,13 +176,20 @@ def parse_xlsx(content: bytes) -> tuple[list[str], list[dict[str, str]]]:
 def detect_mapping(columns: list[str]) -> dict[str, str | None]:
     patterns = {
         "date": re.compile(r"дата|date|время|time|операц", re.I),
-        "amount": re.compile(r"сумм|amount|расход|debit|списан|итог|оборот", re.I),
-        "merchant": re.compile(r"описан|merchant|назнач|контрагент|получат|категор|детали", re.I),
+        "amount": re.compile(r"сумм|amount|итог|оборот", re.I),
+        "debit": re.compile(r"расход|debit|списан", re.I),
+        "credit": re.compile(r"приход|credit|зачислен|поступлен", re.I),
+        "merchant": re.compile(r"описан|merchant|description|назнач|контрагент|получат|категор|детали", re.I),
         "note": re.compile(r"примеч|note|коммент", re.I),
     }
     result: dict[str, str | None] = {k: None for k in patterns}
     for field, pat in patterns.items():
-        for col in columns:
+        candidates = columns
+        if field == "date":
+            candidates = sorted(columns, key=lambda col: not re.search(r"дата|date|время|time", col, re.I))
+        for col in candidates:
+            if field == "amount" and (patterns["debit"].search(col) or patterns["credit"].search(col)):
+                continue
             if pat.search(col):
                 result[field] = col
                 break
@@ -233,6 +252,7 @@ def parse_amount(value: str) -> float | None:
     else:
         s = s.replace(",", ".")
     try:
-        return abs(float(s))
+        amount = abs(float(s))
+        return amount if math.isfinite(amount) else None
     except ValueError:
         return None

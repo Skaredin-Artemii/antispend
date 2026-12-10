@@ -1,7 +1,9 @@
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 class MagicLinkRequest(BaseModel):
@@ -27,6 +29,7 @@ class UserOut(BaseModel):
     email: EmailStr
     display_name: str | None
     features: list[str]
+    ai_enabled: bool = True
     onboarding_completed_at: datetime | None = None
 
 
@@ -147,6 +150,7 @@ class TransactionListOut(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    ai_enabled: bool | None = None
     display_name: str | None = Field(None, max_length=120)
 
 
@@ -172,24 +176,68 @@ class ImportJobOut(BaseModel):
 
 class ImportMapping(BaseModel):
     date: str
-    amount: str
+    amount: str | None = None
+    debit: str | None = None
+    credit: str | None = None
     merchant: str | None = None
     note: str | None = None
+
+    @model_validator(mode="after")
+    def require_expense_column(self):
+        if not (self.amount or self.debit):
+            raise ValueError("Укажите колонку суммы или расхода")
+        return self
 
 
 class ImportCommitRequest(BaseModel):
     mapping: ImportMapping
     default_category_id: uuid.UUID | None = None
+    auto_categorize: bool = True
 
 
 class ImportCommitResult(BaseModel):
     imported: int
     skipped: int
-    errors: list[str] = []
-
-
-class ImportCommitResult(BaseModel):
-    imported: int
-    skipped: int
-    errors: list[str] = []
+    errors: list[str] = Field(default_factory=list)
     auto_categorized: int = 0
+
+
+class TrackEventProps(BaseModel):
+    step: int | None = Field(default=None, ge=1, le=3)
+    format: Literal["csv", "xlsx", "pdf"] | None = None
+    imported: int | None = Field(default=None, ge=0, le=5000)
+    auto_categorized: int | None = Field(default=None, ge=0, le=5000)
+
+
+class TrackEventRequest(BaseModel):
+    event: Literal[
+        "app_opened", "onboarding_step_viewed", "import_upload_started",
+        "import_commit_success", "insights_page_opened", "profile_opened",
+    ]
+    props: TrackEventProps = Field(default_factory=TrackEventProps)
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=86, max_length=88, pattern=r"^[A-Za-z0-9_-]+={0,2}$")
+    auth: str = Field(min_length=22, max_length=24, pattern=r"^[A-Za-z0-9_-]+={0,2}$")
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=1024)
+
+
+class PushSubscriptionIn(PushEndpoint):
+    keys: PushKeys
+
+
+class CategoryBudgetUpsert(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    period: Literal["month"] = "month"
+
+
+class CategoryBudgetOut(BaseModel):
+    category_id: uuid.UUID
+    category_name: str
+    amount: float
+    period: Literal["month"]
+    spent: float

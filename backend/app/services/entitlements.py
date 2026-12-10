@@ -38,7 +38,6 @@ async def ensure_plans(db: AsyncSession) -> None:
 async def grant_premium_forever(db: AsyncSession, user: User, source: str = "launch_bonus") -> None:
     """Временно: всем выдаём premium бессрочно. Монетизацию включаем позже."""
     db.add(Entitlement(user_id=user.id, plan_code="premium", source=source, expires_at=None))
-    await db.commit()
 
 
 async def current_features(db: AsyncSession, user: User) -> set[str]:

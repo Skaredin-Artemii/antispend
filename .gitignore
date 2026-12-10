@@ -26,3 +26,9 @@ uploads/
 .vscode/
 .idea/
 .DS_Store
+# Local test output and backups
+.coverage
+htmlcov/
+playwright-report/
+test-results/
+backups/
